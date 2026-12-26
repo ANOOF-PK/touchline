@@ -97,10 +97,13 @@ class PitchScene extends Phaser.Scene {
   pointerDown(pointer: Phaser.Input.Pointer) {
     if (this.matchOver || this.dragging || this.moving) return;
     const point = this.pointerToWorld(pointer);
-    const player = this.players.find(p =>
-      p.side === this.active &&
-      Phaser.Math.Distance.Between(point.x, point.y, p.body.x, p.body.y) < 25
-    );
+    // At least a 22px touch radius on screen, however small the pitch is drawn.
+    const reach = Math.max(25, 22 * this.scale.displayScale.x);
+    const distanceTo = (p: Player) =>
+      Phaser.Math.Distance.Between(point.x, point.y, p.body.x, p.body.y);
+    const player = this.players
+      .filter(p => p.side === this.active && distanceTo(p) < reach)
+      .sort((a, b) => distanceTo(a) - distanceTo(b))[0];
     if (!player) return;
     this.selected = player;
     this.dragging = true;
@@ -123,7 +126,8 @@ class PitchScene extends Phaser.Scene {
     const dx = this.dragStart.x - point.x;
     const dy = this.dragStart.y - point.y;
     const length = Math.hypot(dx, dy);
-    if (length > 8) {
+    // A gesture the browser cancels (system swipe, incoming call) is not a flick.
+    if (length > 8 && !pointer.wasCanceled) {
       const speed = Math.min(650, length * 3.25);
       this.selected.vx = (dx / length) * speed;
       this.selected.vy = (dy / length) * speed;
@@ -339,4 +343,6 @@ const game = new Phaser.Game({
 document.getElementById('restart')?.addEventListener('click', () => pitch?.restart());
 document.getElementById('pass')?.addEventListener('click', () => pitch?.showToast('Passing is planned for Phase 2.'));
 document.getElementById('shoot')?.addEventListener('click', () => pitch?.showToast('Dice shooting is planned for Phase 2.'));
-window.addEventListener('resize', () => game.scale.refresh());
+new ResizeObserver(() => {
+  if (game.isBooted) { game.scale.getParentBounds(); game.scale.refresh(); }
+}).observe(document.getElementById('game')!);

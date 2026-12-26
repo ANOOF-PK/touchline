@@ -8,10 +8,18 @@
 }
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; width: 100%; height: 100%; min-height: 100%; overflow: hidden; }
+html, body {
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+button { touch-action: manipulation; }
 body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); }
 #app {
+  position: fixed; top: 0; left: 0; height: 100%; height: 100dvh;
   display: flex; flex-direction: column;
-  padding: 0 clamp(14px, 3vw, 42px) max(12px, env(safe-area-inset-bottom));
+  padding: env(safe-area-inset-top) max(clamp(14px, 3vw, 42px), env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(clamp(14px, 3vw, 42px), env(safe-area-inset-left));
 }
 .topbar {
   height: 68px; flex: none; display: flex; align-items: center;
@@ -49,14 +57,15 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
 .score-centre { display: flex; align-items: center; gap: 14px; color: #c7b184; font: 9px 'DM Mono', monospace; letter-spacing: .18em; }
 .score-dash { color: #5b6b5f; }
 .pitch-wrap {
-  position: relative; width: 100%; min-height: 220px; flex: 1;
-  max-height: calc(100vh - 250px); display: flex; align-items: center; justify-content: center;
+  position: relative; width: 100%; min-height: 0; flex: 1; container-type: size;
+  display: flex; align-items: center; justify-content: center;
 }
 #game {
-  width: 100%; height: 100%; min-height: 220px; border: 1px solid #b6a77b40;
+  width: 100%; height: 100%; border: 1px solid #b6a77b40;
+  width: min(100cqw, 100cqh * 5 / 3); height: min(100cqh, 100cqw * 3 / 5); flex: none;
   border-radius: 7px; overflow: hidden; box-shadow: 0 18px 70px #0005;
 }
-#game canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
+#game canvas { display: block; touch-action: none; }
 .pitch-hint {
   position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
   font: 9px 'DM Mono', monospace; letter-spacing: .13em; color: #e5e0c2a8;
@@ -87,7 +96,7 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (max-width: 650px) {
-  #app { padding-left: 12px; padding-right: 12px; }
+  #app { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .topbar { height: 54px; }
   .match-meta { font-size: 8px; gap: 6px; }
   .restart { padding: 7px 9px; } .restart span { display: none; }
@@ -95,8 +104,6 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
   .scoreboard { min-height: 52px; }
   .team { font-size: 9px; gap: 6px; } .team strong { font-size: 23px; }
   .score-centre { gap: 7px; font-size: 8px; }
-  .pitch-wrap { max-height: none; min-height: 190px; }
-  #game { min-height: 190px; }
   .controls { gap: 8px; min-height: 82px; flex-wrap: wrap; padding-top: 9px; }
   .turn-block { min-width: 64px; }
   .instruction { font-size: 10px; min-width: 110px; }
@@ -109,7 +116,7 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
   .topbar { height: 42px; }
   .game-shell { gap: 3px; }
   .scoreboard { min-height: 38px; }
-  .pitch-wrap { max-height: calc(100vh - 125px); }
+  .pitch-hint { display: none; }
   .controls { min-height: 54px; padding-top: 5px; }
   .mobile-note { display: none; }
 }
