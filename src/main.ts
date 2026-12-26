@@ -2,14 +2,13 @@ import Phaser from 'phaser';
 import './style.css';
 type Side = 'blue' | 'red';
 type Player = {
-  body: Phaser.GameObjects.Arc;
+  body: Phaser.GameObjects.Image;
   side: Side;
   vx: number;
   vy: number;
   number: number;
   keeper: boolean;
   shadow: Phaser.GameObjects.Arc;
-  label: Phaser.GameObjects.Text;
 };
 const WIDTH = 1000;
 const HEIGHT = 600;
@@ -25,7 +24,8 @@ const FORMATION = [
 let pitch: PitchScene;
 class PitchScene extends Phaser.Scene {
   players: Player[] = [];
-  ball!: Phaser.GameObjects.Arc;
+  ball!: Phaser.GameObjects.Image;
+  selectRing!: Phaser.GameObjects.Arc;
   ballShadow!: Phaser.GameObjects.Arc;
   aimLine!: Phaser.GameObjects.Graphics;
   ballVx = 0;
@@ -39,13 +39,20 @@ class PitchScene extends Phaser.Scene {
   matchOver = false;
   moving = false;
   constructor() { super('pitch'); }
+  preload() {
+    this.load.setPath(`${import.meta.env.BASE_URL}assets/`);
+    for (const side of ['blue', 'red']) {
+      for (let n = 1; n <= FORMATION.length; n++) this.load.image(`${side}-${n}`, `${side}-${n}.png`);
+    }
+    this.load.image('ball', 'ball.png');
+  }
   create() {
     pitch = this;
     this.drawField();
     this.aimLine = this.add.graphics().setDepth(10);
     this.ballShadow = this.add.circle(WIDTH / 2 + 2, HEIGHT / 2 + 3, 8, 0x07110d, 0.35).setDepth(5);
-    this.ball = this.add.circle(WIDTH / 2, HEIGHT / 2, 7, 0xf2ead4)
-    .setStrokeStyle(2, 0x544d3e).setDepth(6);
+    this.ball = this.add.image(WIDTH / 2, HEIGHT / 2, 'ball').setDisplaySize(17, 17).setDepth(6);
+    this.selectRing = this.add.circle(0, 0, 23).setStrokeStyle(4, 0xffc627).setDepth(3).setVisible(false);
     this.createTeams();
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.pointerDown(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.pointerMove(p));
@@ -55,44 +62,51 @@ class PitchScene extends Phaser.Scene {
   }
   drawField() {
     const g = this.add.graphics();
-    g.fillGradientStyle(0x28533d, 0x28533d, 0x214a37, 0x214a37, 1);
-    g.fillRect(0, 0, WIDTH, HEIGHT);
-    for (let i = 0; i < 10; i++) {
-      g.fillStyle(i % 2 ? 0x173e2d : 0x356447, 0.13);
-      g.fillRect(FIELD.x + i * FIELD.w / 10, FIELD.y, FIELD.w / 10, FIELD.h);
+    const right = FIELD.x + FIELD.w, bottom = FIELD.y + FIELD.h, midY = HEIGHT / 2;
+    // Cork board edge around the grass.
+    g.fillStyle(0xa8844f, 1).fillRect(0, 0, WIDTH, HEIGHT);
+    g.fillStyle(0x3f6a22, 1).fillRect(10, 10, WIDTH - 20, HEIGHT - 20);
+    for (let i = 0; i < 10; i += 2) {
+      g.fillStyle(0x527e2b, 1).fillRect(FIELD.x + i * FIELD.w / 10, 10, FIELD.w / 10, HEIGHT - 20);
     }
-    g.lineStyle(2, 0xd8d5b6, 0.65);
+    g.fillStyle(0x1f2a18, 0.55);
+    g.fillRect(FIELD.x - 22, midY - 65, 22, 130);
+    g.fillRect(right, midY - 65, 22, 130);
+    g.lineStyle(1, 0xf1ead2, 0.35);
+    for (let y = midY - 65; y <= midY + 65; y += 13) {
+      g.lineBetween(FIELD.x - 22, y, FIELD.x, y);
+      g.lineBetween(right, y, right + 22, y);
+    }
+    g.lineStyle(3, 0xf1ead2, 0.95);
     g.strokeRect(FIELD.x, FIELD.y, FIELD.w, FIELD.h);
-    g.lineBetween(WIDTH / 2, FIELD.y, WIDTH / 2, FIELD.y + FIELD.h);
-    g.strokeCircle(WIDTH / 2, HEIGHT / 2, 82);
-    g.fillStyle(0xe5dfbd, 0.8).fillCircle(WIDTH / 2, HEIGHT / 2, 3);
-    for (const side of ['left', 'right'] as const) {
-      const x = side === 'left' ? FIELD.x : FIELD.x + FIELD.w - 150;
-      g.strokeRect(x, HEIGHT / 2 - 145, 150, 290);
-      g.strokeRect(side === 'left' ? FIELD.x : FIELD.x + FIELD.w - 62, HEIGHT / 2 - 75, 62, 150);
-    }
-    g.fillStyle(0x0d261b, 0.45);
-    g.fillRect(FIELD.x - 16, HEIGHT / 2 - 65, 16, 130);
-    g.fillRect(FIELD.x + FIELD.w, HEIGHT / 2 - 65, 16, 130);
-    g.lineStyle(2, 0xd8d5b6, 0.45);
-    g.strokeCircle(FIELD.x, FIELD.y, 20);
-    g.strokeCircle(FIELD.x + FIELD.w, FIELD.y, 20);
-    g.strokeCircle(FIELD.x, FIELD.y + FIELD.h, 20);
-    g.strokeCircle(FIELD.x + FIELD.w, FIELD.y + FIELD.h, 20);
+    g.lineBetween(WIDTH / 2, FIELD.y, WIDTH / 2, bottom);
+    g.strokeCircle(WIDTH / 2, midY, 82);
+    g.strokeRect(FIELD.x, midY - 145, 150, 290);
+    g.strokeRect(right - 150, midY - 145, 150, 290);
+    g.strokeRect(FIELD.x, midY - 75, 62, 150);
+    g.strokeRect(right - 62, midY - 75, 62, 150);
+    // Penalty arcs: the part of each spot's circle that lies outside the box.
+    const arc = Math.acos(40 / 82);
+    g.beginPath(); g.arc(FIELD.x + 110, midY, 82, -arc, arc); g.strokePath();
+    g.beginPath(); g.arc(right - 110, midY, 82, Math.PI - arc, Math.PI + arc); g.strokePath();
+    g.fillStyle(0xf1ead2, 1);
+    for (const x of [FIELD.x + 110, WIDTH / 2, right - 110]) g.fillCircle(x, midY, 4);
+    const corner = (x: number, y: number, from: number) => {
+      g.beginPath(); g.arc(x, y, 20, from, from + Math.PI / 2); g.strokePath();
+    };
+    corner(FIELD.x, FIELD.y, 0);
+    corner(right, FIELD.y, Math.PI / 2);
+    corner(right, bottom, Math.PI);
+    corner(FIELD.x, bottom, Math.PI * 1.5);
   }
   createTeams() {
     FORMATION.forEach(([x, y], i) => this.addPlayer('blue', x, y, i + 1, i === 0));
     FORMATION.forEach(([x, y], i) => this.addPlayer('red', WIDTH - x, y, i + 1, i === 0));
   }
   addPlayer(side: Side, x: number, y: number, number: number, keeper: boolean) {
-    const color = side === 'blue' ? 0x8bbbd7 : 0xd77f70;
-    const shadow = this.add.circle(x + 3, y + 5, 19, 0x07110d, 0.3).setDepth(2);
-    const body = this.add.circle(x, y, 18, color)
-    .setStrokeStyle(3, side === 'blue' ? 0xd6e6eb : 0xf1d4c9).setDepth(4);
-    const label = this.add.text(x, y, String(number), {
-        fontFamily: 'DM Mono', fontSize: '12px', color: '#17231e', fontStyle: 'bold'
-      }).setOrigin(0.5).setDepth(5);
-    this.players.push({ body, side, vx: 0, vy: 0, number, keeper, shadow, label });
+    const shadow = this.add.circle(x + 3, y + 5, 20, 0x07110d, 0.35).setDepth(2);
+    const body = this.add.image(x, y, `${side}-${number}`).setDisplaySize(41, 41).setDepth(4);
+    this.players.push({ body, side, vx: 0, vy: 0, number, keeper, shadow });
   }
   pointerDown(pointer: Phaser.Input.Pointer) {
     if (this.matchOver || this.dragging || this.moving) return;
@@ -146,6 +160,15 @@ class PitchScene extends Phaser.Scene {
     this.aimLine.lineStyle(3, 0xf1d7a5, 0.9);
     this.aimLine.lineBetween(this.selected.body.x, this.selected.body.y, x, y);
     this.aimLine.fillStyle(0xf1d7a5, 0.9).fillCircle(x, y, 5);
+    // Dots on the far side of the token show which way it will travel.
+    const dx = this.selected.body.x - x, dy = this.selected.body.y - y;
+    const length = Math.hypot(dx, dy);
+    if (length <= 8) return;
+    const reach = Math.min(length, 200);
+    this.aimLine.fillStyle(0xffffff, 0.85);
+    for (let d = 32; d <= reach + 24; d += 16) {
+      this.aimLine.fillCircle(this.selected.body.x + (dx / length) * d, this.selected.body.y + (dy / length) * d, 3);
+    }
   }
   finishTurn() {
     this.active = this.active === 'blue' ? 'red' : 'blue';
@@ -158,8 +181,9 @@ class PitchScene extends Phaser.Scene {
     this.ballShadow.setPosition(this.ball.x + 2, this.ball.y + 3);
     for (const player of this.players) {
       player.shadow.setPosition(player.body.x + 3, player.body.y + 5);
-      player.label.setPosition(player.body.x, player.body.y);
     }
+    this.selectRing.setVisible(this.selected !== null);
+    if (this.selected) this.selectRing.setPosition(this.selected.body.x, this.selected.body.y);
     this.updateMoving();
   }
   step(dt: number) {
@@ -229,7 +253,7 @@ class PitchScene extends Phaser.Scene {
       this.ballVy *= MAX_BALL_SPEED / speed;
     }
   }
-  keepInField(object: Phaser.GameObjects.Arc, radius: number) {
+  keepInField(object: Phaser.GameObjects.Image, radius: number) {
     object.x = Phaser.Math.Clamp(object.x, FIELD.x + radius, FIELD.x + FIELD.w - radius);
     object.y = Phaser.Math.Clamp(object.y, FIELD.y + radius, FIELD.y + FIELD.h - radius);
   }
