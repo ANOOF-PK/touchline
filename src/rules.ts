@@ -120,8 +120,8 @@ export function preview(s: State, p: Player, action: Action, t: Player): { lines
     const bonus = STATS[p.role].passing - distance - interception;
     const count = (min: number, max: number) => [1, 2, 3, 4, 5, 6].filter(d => d + bonus >= min && d + bonus <= max).length;
     return {
-      lines: [`Passing +${STATS[p.role].passing}`, `Distance -${distance}`, `Interception -${interception}`, `7+ accurate, 5-6 contested`],
-      odds: `Accurate ${chance(count(7, 99), 6)} · Contested ${chance(count(5, 6), 6)} · Miss ${chance(count(-99, 4), 6)}`
+      lines: [`Passing +${STATS[p.role].passing}`, `Distance -${distance}`, `Interception -${interception}`, `6+ accurate, 4-5 contested`],
+      odds: `Accurate ${chance(count(6, 99), 6)} · Contested ${chance(count(4, 5), 6)} · Miss ${chance(count(-99, 3), 6)}`
     };
   }
   if (action === 'shoot') {
@@ -172,9 +172,9 @@ export function resolve(s: State, id: number, action: Action, targetId: number, 
   if (action === 'pass') {
     const { distance, interception } = passPenalties(s, p, t);
     const total = throwDie(`${playerName(p)} pass`, STATS[p.role].passing - distance - interception);
-    if (total >= 7) {
+    if (total >= 6) {
       next = give(s, t); title = 'ACCURATE PASS'; detail = `${playerName(t)} has it.`;
-    } else if (total >= 5) {
+    } else if (total >= 4) {
       const marker = s.players.filter(q => q.side !== p.side)
         .sort((a, b) => steps(a, t) - steps(b, t) || a.id - b.id)[0];
       const mine = throwDie(`${playerName(t)} control`, STATS[t.role].control);

@@ -28,13 +28,14 @@ test('moving onto a loose ball picks it up', () => {
   const s: State = { ...kickoff('blue'), ball: { x: 4, y: 2, carrier: null } };
   assert.equal(move(s, 3, { x: 4, y: 2 }).ball.carrier, 3);
 });
-test('pass thresholds: 7+ accurate, 5-6 contested, 4- inaccurate', () => {
+test('pass thresholds: 6+ accurate, 4-5 contested, 3- inaccurate', () => {
   const s = place(hold(kickoff('blue'), 3), 4, 3, 4); // MF to MF, 2 squares
   assert.deepEqual(passPenalties(s, s.players[3], s.players[4]), { distance: 0, interception: 0 });
-  assert.equal(resolve(s, 3, 'pass', 4, dice(4)).title, 'ACCURATE PASS');
-  assert.equal(resolve(s, 3, 'pass', 4, dice(3, 6, 1)).title, 'PASS HELD');
-  assert.equal(resolve(s, 3, 'pass', 4, dice(2, 1, 6)).title, 'INTERCEPTED');
-  const miss = resolve(s, 3, 'pass', 4, dice(1, 1));
+  assert.equal(resolve(s, 3, 'pass', 4, dice(3)).title, 'ACCURATE PASS');
+  assert.equal(resolve(s, 3, 'pass', 4, dice(2, 6, 1)).title, 'PASS HELD');
+  assert.equal(resolve(s, 3, 'pass', 4, dice(1, 1, 6)).title, 'INTERCEPTED');
+  const far = place(hold(kickoff('blue'), 1), 2, 2, 2); // DF, +2
+  const miss = resolve(far, 1, 'pass', 2, dice(1, 1));
   assert.equal(miss.title, 'INACCURATE PASS');
   assert.equal(miss.state.ball.carrier, null);
   assert.equal(miss.state.active, 'red');
@@ -76,7 +77,7 @@ test('tackling: adjacent only; win, beaten, tie', () => {
 });
 test('preview odds match the thresholds', () => {
   const s = place(hold(kickoff('blue'), 3), 4, 3, 4);
-  assert.match(preview(s, s.players[3], 'pass', s.players[4]).odds, /Accurate 50% · Contested 33% · Miss 17%/);
+  assert.match(preview(s, s.players[3], 'pass', s.players[4]).odds, /Accurate 67% · Contested 33% · Miss 0%/);
 });
 test('random matches never reach an illegal state', () => {
   const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];

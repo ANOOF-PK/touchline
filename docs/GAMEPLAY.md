@@ -42,14 +42,14 @@ Ball carrier only. D6 + Passing - distance penalty - interception penalty.
 
 | Total | Result |
 |---|---|
-| 7+ | Accurate: receiver gets the ball |
-| 5-6 | Contested |
-| 4 or less | Inaccurate |
+| 6+ | Accurate: receiver gets the ball |
+| 4-5 | Contested |
+| 3 or less | Inaccurate |
 
 - Contested (proposed): receiver D6 + Ball control vs nearest opponent D6 + Defending. Higher wins, tie leaves the ball loose.
 - Inaccurate (proposed): roll D6 to scatter from the target. 1 forward, 2 back, 3 left, 4 right, 5-6 stays. Ball is loose; off-board results stop at the edge.
 
-Accurate is 7+ (decided).
+Accurate is 6+ (decided).
 
 ## Shooting
 Ball carrier only, within 4 columns of the goal (proposed).
