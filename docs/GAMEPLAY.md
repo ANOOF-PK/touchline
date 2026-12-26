@@ -9,7 +9,8 @@ Items marked (proposed) fill gaps in the brief and can be changed.
 - Two players, one device.
 
 ## Board and teams (proposed)
-- 10 x 6 grid. One player per square.
+- 10 x 7 grid. One player per square.
+- Kickoff is a mirrored 1-2-2-1, centred on the middle row, with the forwards either side of the spot.
 - Six a side: 1 goalkeeper, 2 defenders, 2 midfielders, 1 forward.
 - Match is first to 3 goals.
 - Keeper stays within the 2 columns nearest their goal.

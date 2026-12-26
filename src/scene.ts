@@ -208,7 +208,7 @@ export class Table {
     const flat = new THREE.Vector3(tall ? -1 : 0, 0, tall ? 0 : 1);
     const from = flat.multiplyScalar(Math.cos(tilt)).setY(Math.sin(tilt));
     this.faces.forEach(f => { f.rotation.z = tall ? -Math.PI / 2 : 0; });
-    const corners = [-1, 1].flatMap(x => [-1, 1].flatMap(z => [new THREE.Vector3(x * 5.55, 0, z * 3.45), new THREE.Vector3(x * 5.55, 0.7, z * 3.45)]));
+    const corners = [-1, 1].flatMap(x => [-1, 1].flatMap(z => [new THREE.Vector3(x * 5.55, 0, z * (ROWS / 2 + 0.45)), new THREE.Vector3(x * 5.55, 0.7, z * (ROWS / 2 + 0.45))]));
     let near = 5, far = 120;
     for (let i = 0; i < 30; i++) {
       const mid = (near + far) / 2;

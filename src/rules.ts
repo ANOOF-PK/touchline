@@ -19,7 +19,7 @@ export type Die = { label: string; value: number; bonus: number };
 export type Result = { state: State; dice: Die[]; title: string; detail: string; goal: boolean };
 
 export const COLS = 10;
-export const ROWS = 6;
+export const ROWS = 7;
 export const GOALS_TO_WIN = 3;
 export const KEEPER_BONUS = 3;
 export const STATS: Record<Role, { move: number; passing: number; finishing: number; defending: number; control: number }> = {
@@ -36,7 +36,7 @@ export const rollDie: Roll = () => 1 + Math.floor(Math.random() * 6);
 
 const ROLES: Role[] = ['GK', 'DF', 'DF', 'MF', 'MF', 'FW'];
 // Blue positions; red is mirrored. The last one is the forward.
-const FORMATION = [[0, 2], [2, 1], [2, 4], [3, 2], [3, 4], [4, 3]];
+const FORMATION = [[0, 3], [2, 1], [2, 5], [3, 2], [3, 4], [4, 3]];
 
 export function kickoff(side: Side, score: Record<Side, number> = { blue: 0, red: 0 }): State {
   const players: Player[] = (['blue', 'red'] as Side[]).flatMap((team, t) =>
@@ -80,7 +80,7 @@ export function move(s: State, id: number, to: Square): State {
 // Columns from the goal being attacked: 1 is the column touching the goal line.
 const columnsOut = (p: Player) => (p.side === 'blue' ? COLS - p.x : p.x + 1);
 export function shotQuality(p: Player): number {
-  const central = p.y >= 1 && p.y <= 4;
+  const central = p.y >= 1 && p.y <= ROWS - 2;
   return columnsOut(p) <= 2 ? (central ? 2 : 1) : central ? 0 : -1;
 }
 

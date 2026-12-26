@@ -115,3 +115,10 @@ test('ball is on the centre spot at kickoff and after a goal, until played', () 
   assert.equal(resolve(s, 5, 'pass', 4, dice(6)).state.atKickoff, false);
   assert.equal(resolve(place(s, 5, 8, 3), 5, 'shoot', 6, dice(6, 1)).state.atKickoff, true);
 });
+test('kickoff formation is symmetrical', () => {
+  const at = new Set(kickoff('blue').players.map(p => `${p.side},${p.x},${p.y}`));
+  for (const p of kickoff('blue').players) {
+    assert.ok(at.has(`${p.side},${p.x},${ROWS - 1 - p.y}`), 'top and bottom match');
+    assert.ok(at.has(`${p.side === 'blue' ? 'red' : 'blue'},${COLS - 1 - p.x},${p.y}`), 'sides match');
+  }
+});

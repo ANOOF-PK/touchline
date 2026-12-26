@@ -1,7 +1,7 @@
 // All textures are painted here with plain Canvas 2D, from our own shapes and token art.
 export const WIDTH = 1000;
-export const HEIGHT = 600;
-export const FIELD = { x: 45, y: 35, w: 910, h: 530 };
+export const HEIGHT = 707;
+export const FIELD = { x: 45, y: 35, w: 910, h: 637 };
 
 type Ctx = CanvasRenderingContext2D;
 const make = (w: number, h: number) => {
