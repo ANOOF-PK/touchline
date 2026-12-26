@@ -13,7 +13,7 @@ type Player = {
 };
 const WIDTH = 1000;
 const HEIGHT = 600;
-const STOP_SPEED = 12;
+const STOP_SPEED = 30;
 const FIELD = { x: 35, y: 35, w: 930, h: 530 };
 const FORMATION = [
   [120, 300], [260, 180], [260, 420],
