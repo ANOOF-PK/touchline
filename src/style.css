@@ -233,3 +233,7 @@ body { background: radial-gradient(ellipse at 50% 40%, #24488f 0, #101c45 55%, #
 @keyframes tumble { 25% { transform: rotate(18deg) translateY(-9px); } 50% { transform: rotate(-4deg) scale(.92); } 75% { transform: rotate(-18deg) translateY(-6px); } }
 @keyframes land { 0% { transform: translateY(-22px) scale(1.18); } 60% { transform: translateY(3px) scale(.95); } }
 @media (prefers-reduced-motion: reduce) { .die.rolling, .die.landed { animation: none; } }
+
+/* The 3D table fills the whole play area */
+#game { width: 100%; height: 100%; border-radius: 0; box-shadow: none; overflow: hidden; }
+#game canvas { display: block; touch-action: none; }

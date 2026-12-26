@@ -1,17 +1,12 @@
-import Phaser from 'phaser';
 import './style.css';
-import { FIELD, HEIGHT, WIDTH, paintBall, paintPitch, paintShadow, paintToken } from './art';
 import {
-  COLS, ROWS, STATS, carrier, endTurn, kickoff, move, moveTargets, other, playerName, preview, resolve, rollDie, sideName, targets
+  STATS, carrier, endTurn, kickoff, move, moveTargets, other, playerName, preview, resolve, rollDie, sideName, targets
 } from './rules';
 import type { Action, Player, Result, Square, State } from './rules';
+import { Table } from './scene';
 
 // KICKOFF is instant; RESOLVE and END_TURN happen when the result is dismissed.
 type Phase = 'SELECT_PLAYER' | 'CHOOSE_ACTION' | 'CHOOSE_TARGET' | 'PREVIEW' | 'ROLLING' | 'RESULT' | 'RESOLVE' | 'FULL_TIME';
-type Token = { body: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image };
-
-const CELL = { w: FIELD.w / COLS, h: FIELD.h / ROWS };
-const centre = (q: Square) => ({ x: FIELD.x + (q.x + 0.5) * CELL.w, y: FIELD.y + (q.y + 0.5) * CELL.h });
 const el = (id: string) => document.getElementById(id)!;
 const button = (id: string) => el(id) as HTMLButtonElement;
 // A die face: nine cells, pips chosen by CSS from data-v.
@@ -24,57 +19,17 @@ const die = (value: number, cls = '') => {
   return d;
 };
 
-let pitch: PitchScene | undefined;
-
-class PitchScene extends Phaser.Scene {
+class Game {
   state: State = kickoff('blue');
   phase: Phase = 'SELECT_PLAYER';
   selected: number | null = null;
   action: 'move' | Action | null = null;
   target: number | null = null;
   result: Result | null = null;
-  tokens: Token[] = [];
-  marks!: Phaser.GameObjects.Graphics;
-  ball!: Phaser.GameObjects.Image;
-  ballShadow!: Phaser.GameObjects.Image;
-  ring!: Phaser.GameObjects.Arc;
-  // Ground position of the ball; the sprite is drawn above it when it is in the air.
-  spot = { x: 0, y: 0 };
-  timer = 0;
+  table: Table;
 
-  constructor() { super('pitch'); }
-  preload() {
-    this.load.setPath(`${import.meta.env.BASE_URL}assets/`);
-    for (const side of ['blue', 'red']) {
-      for (let n = 1; n <= 6; n++) this.load.image(`${side}-${n}`, `${side}-${n}.png`);
-    }
-    this.load.image('ball', 'ball.png');
-  }
-  create() {
-    pitch = this;
-    const source = (key: string) => this.textures.get(key).getSourceImage() as HTMLImageElement;
-    this.textures.addCanvas('pitch-art', paintPitch());
-    this.textures.addCanvas('shade', paintShadow());
-    this.textures.addCanvas('ball-art', paintBall(source('ball')));
-    for (const p of this.state.players) {
-      this.textures.addCanvas(`token-${p.side}-${p.number}`, paintToken(source(`${p.side}-${p.number}`), p.side));
-    }
-    this.add.image(WIDTH / 2, HEIGHT / 2, 'pitch-art').setDepth(0);
-    this.marks = this.add.graphics().setDepth(1);
-    this.tokens = this.state.players.map(p => ({
-      shadow: this.add.image(0, 0, 'shade').setDisplaySize(96, 70).setDepth(2),
-      body: this.add.image(0, 0, `token-${p.side}-${p.number}`).setDisplaySize(86, 86).setDepth(4)
-    }));
-    this.ballShadow = this.add.image(0, 0, 'shade').setDisplaySize(42, 28).setDepth(5);
-    this.ball = this.add.image(0, 0, 'ball-art').setDisplaySize(36, 36).setDepth(6);
-    this.ring = this.add.circle(0, 0, 46).setStrokeStyle(5, 0xffe14a).setDepth(3).setVisible(false);
-    this.tweens.add({ targets: this.ring, alpha: 0.35, duration: 520, yoyo: true, repeat: -1 });
-    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (p.wasCanceled) return;
-      const w = this.cameras.main.getWorldPoint(p.x, p.y);
-      this.tap({ x: Math.floor((w.x - FIELD.x) / CELL.w), y: Math.floor((w.y - FIELD.y) / CELL.h) });
-    });
-    this.place(false);
+  constructor() {
+    this.table = new Table(el('game'), this.state, import.meta.env.BASE_URL, q => this.tap(q));
     this.refresh();
   }
 
@@ -90,7 +45,7 @@ class PitchScene extends Phaser.Scene {
           this.state = move(this.state, actor.id, q);
           this.phase = 'CHOOSE_ACTION';
           this.action = null;
-          this.place(true);
+          void this.table.settle(this.state);
           this.refresh();
           return;
         }
@@ -128,35 +83,34 @@ class PitchScene extends Phaser.Scene {
     this.refresh();
   }
 
-  roll() {
+  async roll() {
     if (this.phase !== 'PREVIEW') return;
     // The dice are thrown once, here. Everything after this only shows the result.
     this.result = resolve(this.state, this.selected!, this.action as Action, this.target!, rollDie);
     this.phase = 'ROLLING';
     this.refresh();
-    let ticks = 0;
-    this.timer = window.setInterval(() => {
-      if (++ticks < 10) {
-        document.querySelectorAll<HTMLElement>('.die').forEach(d => { d.dataset.v = String(rollDie()); });
-        return;
-      }
-      window.clearInterval(this.timer);
-      this.phase = 'RESULT';
-      this.refresh();
-    }, 80);
+    await this.table.throwDice(this.result.dice.map(d => d.value));
+    this.phase = 'RESULT';
+    this.refresh();
   }
 
-  next() {
+  async next() {
     if (this.phase !== 'RESULT' || !this.result) return;
-    const { state } = this.result;
+    const { state, goal } = this.result;
+    const before = this.state, actor = this.selected!, action = this.action as Action;
+    const target = this.player(this.target)!;
+    const side = this.player(actor)!.side;
     this.state = state;
     this.phase = 'RESOLVE';
     this.selected = this.target = this.action = this.result = null;
+    this.table.hideDice();
+    this.refresh(before);
+    if (action === 'shoot') await this.table.shoot(side === 'blue' ? 1 : -1, goal, target);
+    else if (action === 'pass') await this.table.pass(target);
+    else await this.table.lunge(actor, target);
+    await this.table.settle(state);
+    this.phase = state.winner ? 'FULL_TIME' : 'SELECT_PLAYER';
     this.refresh();
-    this.place(true, () => {
-      this.phase = state.winner ? 'FULL_TIME' : 'SELECT_PLAYER';
-      this.refresh();
-    });
   }
 
   end() {
@@ -168,73 +122,28 @@ class PitchScene extends Phaser.Scene {
   }
 
   restart() {
-    window.clearInterval(this.timer);
-    this.tweens.killAll();
-    this.tweens.add({ targets: this.ring, alpha: 0.35, duration: 520, yoyo: true, repeat: -1 });
+    this.table.clear();
     this.state = kickoff('blue');
     this.selected = this.target = this.action = this.result = null;
     this.phase = 'SELECT_PLAYER';
-    this.place(false);
+    this.table.snap(this.state);
     this.refresh();
   }
 
-  // Put every token and the ball where the game state says they are.
-  place(animate: boolean, done?: () => void) {
-    const duration = animate ? 420 : 0;
-    const go = (targets: Phaser.GameObjects.GameObject[], x: number, y: number) => {
-      this.tweens.add({ targets, x, y, duration, ease: 'Cubic.easeInOut' });
-    };
-    this.state.players.forEach((p, i) => {
-      const { x, y } = centre(p);
-      go([this.tokens[i].body], x, y);
-      go([this.tokens[i].shadow], x + 7, y + 13);
-    });
-    const spot = centre(this.state.ball);
-    const held = this.state.ball.carrier !== null;
-    this.flyBall(spot.x + (held ? 30 : 0), spot.y + (held ? 26 : 0), duration);
-    if (done) this.time.delayedCall(duration + 30, done);
-  }
-
-  // Long passes and shots rise off the grass while the shadow stays on it.
-  flyBall(x: number, y: number, duration: number) {
-    const from = { ...this.spot };
-    const height = Math.min(90, Math.hypot(x - from.x, y - from.y) * 0.22);
-    const draw = (t: number) => {
-      this.spot = { x: from.x + (x - from.x) * t, y: from.y + (y - from.y) * t };
-      const lift = Math.sin(Math.PI * t) * height;
-      const size = 36 + lift * 0.22;
-      this.ball.setPosition(this.spot.x, this.spot.y - lift).setDisplaySize(size, size).setAngle(t * 360);
-      this.ballShadow.setPosition(this.spot.x + 5, this.spot.y + 12).setAlpha(1 - lift / 180);
-    };
-    if (!duration || (from.x === x && from.y === y)) draw(1);
-    else this.tweens.addCounter({ from: 0, to: 1, duration, ease: 'Sine.easeInOut', onUpdate: tw => draw(tw.getValue() ?? 1) });
-  }
-
   drawMarks() {
-    const g = this.marks.clear();
     const actor = this.player(this.selected);
-    const cell = (q: Square, colour: number, alpha: number) => {
-      const x = FIELD.x + q.x * CELL.w + 5, y = FIELD.y + q.y * CELL.h + 5;
-      g.fillStyle(colour, alpha).fillRoundedRect(x, y, CELL.w - 10, CELL.h - 10, 14);
-      g.lineStyle(3, colour, 0.95).strokeRoundedRect(x, y, CELL.w - 10, CELL.h - 10, 14);
-    };
-    g.lineStyle(1, 0xffffff, 0.1);
-    for (let x = 1; x < COLS; x++) g.lineBetween(FIELD.x + x * CELL.w, FIELD.y, FIELD.x + x * CELL.w, FIELD.y + FIELD.h);
-    for (let y = 1; y < ROWS; y++) g.lineBetween(FIELD.x, FIELD.y + y * CELL.h, FIELD.x + FIELD.w, FIELD.y + y * CELL.h);
-    this.ring.setVisible(!!actor);
-    if (!actor) return;
-    const here = centre(actor);
-    this.ring.setPosition(here.x, here.y);
-    if (this.phase === 'CHOOSE_TARGET' && this.action === 'move') moveTargets(this.state, actor).forEach(q => cell(q, 0xf1ead2, 0.32));
-    else if (this.phase === 'CHOOSE_TARGET') targets(this.state, actor, this.action as Action).forEach(q => cell(q, 0x7fd4ff, 0.5));
-    if (this.phase === 'PREVIEW') {
-      const from = centre(actor), to = centre(this.player(this.target)!);
-      g.lineStyle(6, 0xffc627, 0.85).lineBetween(from.x, from.y, to.x, to.y);
-    }
+    if (!actor) return this.table.mark({});
+    const choosing = this.phase === 'CHOOSE_TARGET';
+    this.table.mark({
+      selected: actor,
+      moves: choosing && this.action === 'move' ? moveTargets(this.state, actor) : [],
+      targets: choosing && this.action !== 'move' ? targets(this.state, actor, this.action as Action) : [],
+      line: this.phase === 'PREVIEW' ? [actor, this.player(this.target)!] : undefined
+    });
   }
 
-  refresh() {
-    const s = this.state, actor = this.player(this.selected), holder = carrier(s);
+  refresh(shown: State = this.state) {
+    const s = shown, actor = this.player(this.selected), holder = carrier(s);
     const open = this.phase === 'SELECT_PLAYER' || this.phase === 'CHOOSE_ACTION';
     const choosing = this.phase === 'CHOOSE_ACTION' || this.phase === 'CHOOSE_TARGET';
     el('score-blue').textContent = String(s.score.blue);
@@ -267,7 +176,7 @@ class PitchScene extends Phaser.Scene {
 
   drawTray() {
     const tray = el('tray');
-    const shown = ['PREVIEW', 'ROLLING', 'RESULT'].includes(this.phase);
+    const shown = this.phase === 'PREVIEW' || this.phase === 'RESULT';
     tray.hidden = !shown;
     if (!shown) return;
     const actor = this.player(this.selected)!, target = this.player(this.target)!;
@@ -289,43 +198,29 @@ class PitchScene extends Phaser.Scene {
     if (this.phase === 'PREVIEW') {
       const p = preview(this.state, actor, this.action as Action, target);
       dice.append(die(5, 'idle'));
-      buttons.append(act('ROLL', 'roll', () => this.roll()), act('CANCEL', 'tray-cancel', () => this.cancel()));
+      buttons.append(act('ROLL', 'roll', () => void this.roll()), act('CANCEL', 'tray-cancel', () => this.cancel()));
       tray.replaceChildren(
         line('h2', '', `${(this.action as string).toUpperCase()} · ${playerName(actor)} → ${playerName(target)}`),
         dice, line('p', 'mods', p.lines.join(' · ')), line('p', 'odds', p.odds), buttons);
       return;
     }
-    const rolling = this.phase === 'ROLLING';
     for (const d of this.result!.dice) {
       const box = line('div', 'die-box', '');
       const sum = `${d.value} ${d.bonus < 0 ? '-' : '+'} ${Math.abs(d.bonus)} = ${d.value + d.bonus}`;
-      box.append(die(d.value, rolling ? 'rolling' : 'landed'), line('small', '', d.label), line('b', '', rolling ? '…' : sum));
+      box.append(die(d.value), line('small', '', d.label), line('b', '', sum));
       dice.append(box);
     }
-    if (rolling) {
-      tray.replaceChildren(line('h2', '', 'ROLLING…'), dice);
-      return;
-    }
     const r = this.result!;
-    buttons.append(act('CONTINUE', 'continue', () => this.next()));
+    buttons.append(act('CONTINUE', 'continue', () => void this.next()));
     const turn = r.state.winner ? 'Match over' : `${sideName(other(this.state.active))} to play`;
     tray.replaceChildren(line('h2', r.goal ? 'goal' : '', r.title), dice, line('p', 'mods', `${r.detail} ${turn}.`), buttons);
   }
 }
 
-const game = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  backgroundColor: '#28533d',
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: WIDTH, height: HEIGHT },
-  scene: [PitchScene],
-  render: { antialias: true, roundPixels: false }
-});
-
-el('restart').addEventListener('click', () => pitch?.restart());
-for (const a of ['move', 'pass', 'shoot', 'tackle'] as const) el(a).addEventListener('click', () => pitch?.choose(a));
-el('cancel').addEventListener('click', () => pitch?.cancel());
-el('end').addEventListener('click', () => pitch?.end());
-new ResizeObserver(() => {
-  if (game.isBooted) { game.scale.getParentBounds(); game.scale.refresh(); }
-}).observe(el('game'));
+const game = new Game();
+el('restart').addEventListener('click', () => game.restart());
+for (const a of ['move', 'pass', 'shoot', 'tackle'] as const) el(a).addEventListener('click', () => game.choose(a));
+el('cancel').addEventListener('click', () => game.cancel());
+el('end').addEventListener('click', () => game.end());
+// Used by the browser smoke test.
+Object.assign(window, { touchline: game });

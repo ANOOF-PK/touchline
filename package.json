@@ -1,7 +1,7 @@
 {
   "name": "touchline",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,10 +10,11 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
-    "phaser": "^3.90.0"
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "typescript": "~5.7.2",
-    "vite": "^6.0.5"
+    "vite": "^6.0.5",
+    "@types/three": "^0.170.0"
   }
 }
