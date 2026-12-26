@@ -107,3 +107,11 @@ test('random matches never reach an illegal state', () => {
   }
   assert.ok(finished > 0);
 });
+test('ball is on the centre spot at kickoff and after a goal, until played', () => {
+  const s = kickoff('blue');
+  assert.equal(s.atKickoff, true);
+  assert.equal(move(s, 1, { x: 2, y: 0 }).atKickoff, true);
+  assert.equal(move(s, 5, { x: 4, y: 4 }).atKickoff, false);
+  assert.equal(resolve(s, 5, 'pass', 4, dice(6)).state.atKickoff, false);
+  assert.equal(resolve(place(s, 5, 8, 3), 5, 'shoot', 6, dice(6, 1)).state.atKickoff, true);
+});

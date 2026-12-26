@@ -269,6 +269,7 @@ export class Table {
   }
 
   private ballSpot(state: State) {
+    if (state.atKickoff) return new THREE.Vector3(0, BALL_R, 0);
     const p = world(state.ball, BALL_R);
     // A held ball sits just outside its token.
     if (state.ball.carrier !== null) p.add(new THREE.Vector3(0.36, 0, 0.3));

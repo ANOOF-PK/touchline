@@ -11,6 +11,8 @@ export type State = {
   score: Record<Side, number>;
   moved: boolean;
   winner: Side | null;
+  // True until the ball is first played; it is shown on the centre spot.
+  atKickoff: boolean;
 };
 export type Roll = () => number;
 export type Die = { label: string; value: number; bonus: number };
@@ -43,7 +45,7 @@ export function kickoff(side: Side, score: Record<Side, number> = { blue: 0, red
       x: team === 'blue' ? x : COLS - 1 - x, y
     })));
   const forward = players.find(p => p.side === side && p.role === 'FW')!;
-  return { players, ball: { x: forward.x, y: forward.y, carrier: forward.id }, active: side, score, moved: false, winner: null };
+  return { players, ball: { x: forward.x, y: forward.y, carrier: forward.id }, active: side, score, moved: false, winner: null, atKickoff: true };
 }
 
 export const playerAt = (s: State, q: Square) => s.players.find(p => p.x === q.x && p.y === q.y);
@@ -71,7 +73,8 @@ export function move(s: State, id: number, to: Square): State {
   if (!moveTargets(s, p).some(q => q.x === to.x && q.y === to.y)) throw new Error('Illegal move');
   const players = s.players.map(q => (q.id === id ? { ...q, x: to.x, y: to.y } : q));
   const picksUp = s.ball.carrier === id || (s.ball.carrier === null && s.ball.x === to.x && s.ball.y === to.y);
-  return { ...s, players, moved: true, ball: picksUp ? { x: to.x, y: to.y, carrier: id } : s.ball };
+  const atKickoff = s.atKickoff && s.ball.carrier !== id;
+  return { ...s, players, moved: true, atKickoff, ball: picksUp ? { x: to.x, y: to.y, carrier: id } : s.ball };
 }
 
 // Columns from the goal being attacked: 1 is the column touching the goal line.
@@ -207,7 +210,7 @@ export function resolve(s: State, id: number, action: Action, targetId: number, 
     next = kickoff(other(p.side), score);
     if (score[p.side] >= GOALS_TO_WIN) next = { ...next, winner: p.side };
   } else {
-    next = endTurn(next);
+    next = endTurn({ ...next, atKickoff: false });
   }
   return { state: next, dice, title, detail, goal };
 }
