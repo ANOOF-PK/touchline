@@ -62,11 +62,6 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
   border-radius: 7px; overflow: hidden; box-shadow: 0 18px 70px #0005;
 }
 #game canvas { display: block; touch-action: none; }
-.pitch-hint {
-  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-  font: 9px 'DM Mono', monospace; letter-spacing: .13em; color: #e5e0c2a8;
-  pointer-events: none; white-space: nowrap;
-}
 .controls {
   display: flex; align-items: center; gap: 14px; min-height: 70px;
   border-top: 1px solid #ffffff14; padding-top: 12px;
@@ -74,23 +69,33 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
 .turn-block { min-width: 88px; display: flex; flex-direction: column; gap: 4px; }
 .turn-block strong { font-size: 13px; letter-spacing: .08em; color: #8fb6d1; }
 .instruction { font-size: 12px; color: #b9c4b9; flex: 1; }
-.power-wrap { width: 110px; display: flex; flex-direction: column; gap: 7px; }
-.power-track { height: 3px; background: #ffffff20; border-radius: 4px; overflow: hidden; }
-#power-fill { width: 0; height: 100%; background: #d4b579; transition: width .08s; }
 .action-btn {
   background: #d1b47b; color: #18221b; border: 0; border-radius: 4px;
   padding: 11px 15px; font: 10px 'DM Mono', monospace; letter-spacing: .1em; cursor: pointer;
 }
-.action-btn span { margin-left: 9px; }
 .action-btn:disabled { opacity: .35; cursor: not-allowed; }
-.action-btn.shoot { background: #e2ddd0; }
-.mobile-note { display: none; text-align: center; color: #7f9083; font: 9px 'DM Mono', monospace; letter-spacing: .08em; }
-#toast {
-  position: fixed; top: 82px; left: 50%; transform: translate(-50%, -10px); opacity: 0;
-  pointer-events: none; padding: 10px 16px; background: #e1d2ad; color: #1a251e;
-  border-radius: 4px; font: 11px 'DM Mono', monospace; letter-spacing: .06em; transition: .2s; z-index: 5;
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.action-btn.quiet { background: transparent; color: #c9d0c8; border: 1px solid #ffffff30; }
+[hidden] { display: none !important; }
+#tray {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5;
+  width: min(440px, 94vw); max-height: 94dvh; overflow: auto; text-align: center;
+  padding: 14px 16px; background: #f1ead2f7; color: #1a251e; border: 3px solid #a8844f;
+  border-radius: 14px; box-shadow: 0 20px 80px #000a;
 }
-#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#tray h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: .05em; }
+#tray h2.goal { font-size: 34px; color: #b3362a; }
+#tray p { margin: 6px 0; font-size: 12px; }
+#tray .odds { font-weight: 800; }
+.dice { display: flex; justify-content: center; gap: 14px; }
+.die-box { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; font-size: 11px; }
+.die { font-size: 76px; line-height: 1; }
+.die.idle { opacity: .5; }
+.die-box b { font-size: 14px; }
+.tray-buttons { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
+#tray .action-btn { background: #1a251e; color: #f1ead2; font-size: 13px; padding: 12px 22px; }
+#tray #tray-cancel { background: transparent; color: #1a251e; border: 1px solid #1a251e55; }
+.mobile-note { display: none; text-align: center; color: #7f9083; font: 9px 'DM Mono', monospace; letter-spacing: .08em; }
 @media (max-width: 650px) {
   #app { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .topbar { height: 54px; }
@@ -104,23 +109,66 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
   .controls { gap: 8px; min-height: 82px; flex-wrap: wrap; padding-top: 9px; }
   .turn-block { min-width: 64px; }
   .instruction { font-size: 10px; min-width: 110px; }
-  .power-wrap { display: none; }
-  .action-btn { padding: 10px 11px; font-size: 9px; }
-  .mobile-note { display: block; }
-  .pitch-hint { font-size: 8px; bottom: 7px; }
+  .actions { width: 100%; justify-content: space-between; gap: 6px; }
+    .action-btn { padding: 10px 11px; font-size: 9px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.action-btn.quiet { background: transparent; color: #c9d0c8; border: 1px solid #ffffff30; }
+[hidden] { display: none !important; }
+#tray {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5;
+  width: min(440px, 94vw); max-height: 94dvh; overflow: auto; text-align: center;
+  padding: 14px 16px; background: #f1ead2f7; color: #1a251e; border: 3px solid #a8844f;
+  border-radius: 14px; box-shadow: 0 20px 80px #000a;
 }
+#tray h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: .05em; }
+#tray h2.goal { font-size: 34px; color: #b3362a; }
+#tray p { margin: 6px 0; font-size: 12px; }
+#tray .odds { font-weight: 800; }
+.dice { display: flex; justify-content: center; gap: 14px; }
+.die-box { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; font-size: 11px; }
+.die { font-size: 76px; line-height: 1; }
+.die.idle { opacity: .5; }
+.die-box b { font-size: 14px; }
+.tray-buttons { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
+#tray .action-btn { background: #1a251e; color: #f1ead2; font-size: 13px; padding: 12px 22px; }
+#tray #tray-cancel { background: transparent; color: #1a251e; border: 1px solid #1a251e55; }
+.mobile-note { display: block; }
+  }
 @media (max-height: 540px) and (orientation: landscape) {
   .topbar { height: 34px; }
   .game-shell { gap: 3px; }
   .scoreboard { min-height: 26px; }
-  .pitch-hint { display: none; }
-  .controls { min-height: 0; padding-top: 5px; }
+    .controls { min-height: 0; padding-top: 5px; }
   #app { padding-bottom: max(5px, env(safe-area-inset-bottom)); }
   .restart { padding: 4px 10px; }
   .wordmark img { height: 22px; }
   .team strong { font-size: 20px; }
   .turn-block { flex-direction: row; align-items: baseline; gap: 8px; }
-  .power-wrap { gap: 4px; }
-  .action-btn { padding: 7px 12px; }
-  .mobile-note { display: none; }
+    .action-btn { padding: 7px 9px; }
+  .actions { flex-wrap: nowrap; gap: 5px; }
+  .instruction { font-size: 10px; }
+  #tray { padding: 8px 12px; }
+  .die { font-size: 50px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.action-btn.quiet { background: transparent; color: #c9d0c8; border: 1px solid #ffffff30; }
+[hidden] { display: none !important; }
+#tray {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5;
+  width: min(440px, 94vw); max-height: 94dvh; overflow: auto; text-align: center;
+  padding: 14px 16px; background: #f1ead2f7; color: #1a251e; border: 3px solid #a8844f;
+  border-radius: 14px; box-shadow: 0 20px 80px #000a;
+}
+#tray h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: .05em; }
+#tray h2.goal { font-size: 34px; color: #b3362a; }
+#tray p { margin: 6px 0; font-size: 12px; }
+#tray .odds { font-weight: 800; }
+.dice { display: flex; justify-content: center; gap: 14px; }
+.die-box { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; font-size: 11px; }
+.die { font-size: 76px; line-height: 1; }
+.die.idle { opacity: .5; }
+.die-box b { font-size: 14px; }
+.tray-buttons { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
+#tray .action-btn { background: #1a251e; color: #f1ead2; font-size: 13px; padding: 12px 22px; }
+#tray #tray-cancel { background: transparent; color: #1a251e; border: 1px solid #1a251e55; }
+.mobile-note { display: none; }
 }

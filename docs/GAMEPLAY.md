@@ -1,6 +1,6 @@
 # TOUCHLINE gameplay spec (v2, dice-driven)
 
-Status: proposed, not yet built. The live game is still the flick prototype.
+Status: built (v0.2.0).
 Items marked (proposed) fill gaps in the brief and can be changed.
 
 ## Principles
@@ -37,7 +37,7 @@ KICKOFF -> SELECT_PLAYER -> CHOOSE_ACTION -> CHOOSE_TARGET -> PREVIEW -> ROLLING
 
 ## Passing
 Ball carrier only. D6 + Passing - distance penalty - interception penalty.
-- Distance (proposed): 0 up to 2 squares, -1 for 3-4, -2 for 5 or more.
+- Distance (proposed; squares counted as the longer of across or down): 0 up to 2 squares, -1 for 3-4, -2 for 5 or more.
 - Interception (proposed): -1 per opponent beside the pass line, maximum -2.
 
 | Total | Result |
@@ -49,7 +49,7 @@ Ball carrier only. D6 + Passing - distance penalty - interception penalty.
 - Contested (proposed): receiver D6 + Ball control vs nearest opponent D6 + Defending. Higher wins, tie leaves the ball loose.
 - Inaccurate (proposed): roll D6 to scatter from the target. 1 forward, 2 back, 3 left, 4 right, 5-6 stays. Ball is loose; off-board results stop at the edge.
 
-Open question: with 7+, a short unpressured pass is accurate 50% for a midfielder and 33% for a defender. 6+ would make it 67% and 50%.
+Accurate is 7+ (decided).
 
 ## Shooting
 Ball carrier only, within 4 columns of the goal (proposed).
@@ -58,6 +58,7 @@ Attacker D6 + Finishing + shot quality, vs keeper D6 + keeper bonus (+3).
 - Attacker higher: goal.
 - Keeper higher: save, keeper holds the ball.
 - Tie (proposed): roll D6. 1-3 save, 4-6 rebound to a loose square beside the keeper.
+- A scatter or rebound onto an occupied square moves the ball to the nearest empty square.
 
 ## Tackling
 Adjacent opponent with the ball only (proposed).

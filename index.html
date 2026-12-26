@@ -34,23 +34,24 @@
         </section>
         <section class="pitch-wrap">
           <div id="game" aria-label="Interactive tabletop football pitch"></div>
-          <div class="pitch-hint" id="pitch-hint">SELECT A PLAYER · PULL BACK · RELEASE</div>
         </section>
         <footer class="controls">
           <div class="turn-block">
-            <span class="eyebrow">YOUR TURN</span><strong id="turn-label">NORTH</strong>
+            <span class="eyebrow">TURN</span><strong id="turn-label">NORTH</strong>
           </div>
-          <div class="instruction" id="instruction">Choose a blue player, pull back and release.</div>
-          <div class="power-wrap">
-            <span class="eyebrow">FLICK POWER</span>
-            <div class="power-track"><div id="power-fill"></div></div>
+          <div class="instruction" id="instruction" aria-live="polite">Select a player.</div>
+          <div class="actions">
+            <button id="move" class="action-btn" disabled>MOVE</button>
+            <button id="pass" class="action-btn" disabled>PASS</button>
+            <button id="shoot" class="action-btn" disabled>SHOOT</button>
+            <button id="tackle" class="action-btn" disabled>TACKLE</button>
+            <button id="cancel" class="action-btn quiet" hidden>CANCEL</button>
+            <button id="end" class="action-btn quiet">END TURN</button>
           </div>
-          <button id="pass" class="action-btn" disabled>PASS <span>■</span></button>
-          <button id="shoot" class="action-btn shoot" disabled>SHOOT <span>■</span></button>
         </footer>
         <div class="mobile-note">Rotate your device for a wider pitch experience.</div>
       </main>
-      <div id="toast" role="status" aria-live="polite"></div>
+      <div id="tray" role="dialog" aria-label="Dice" hidden></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
