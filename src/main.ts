@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import './style.css';
+import { FIELD, HEIGHT, WIDTH, paintBall, paintPitch, paintShadow, paintToken } from './art';
 import {
   COLS, ROWS, STATS, carrier, endTurn, kickoff, move, moveTargets, other, playerName, preview, resolve, rollDie, sideName, targets
 } from './rules';
@@ -7,16 +8,21 @@ import type { Action, Player, Result, Square, State } from './rules';
 
 // KICKOFF is instant; RESOLVE and END_TURN happen when the result is dismissed.
 type Phase = 'SELECT_PLAYER' | 'CHOOSE_ACTION' | 'CHOOSE_TARGET' | 'PREVIEW' | 'ROLLING' | 'RESULT' | 'RESOLVE' | 'FULL_TIME';
-type Token = { body: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Arc };
+type Token = { body: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image };
 
-const WIDTH = 1000;
-const HEIGHT = 600;
-const FIELD = { x: 35, y: 35, w: 930, h: 530 };
 const CELL = { w: FIELD.w / COLS, h: FIELD.h / ROWS };
-const FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 const centre = (q: Square) => ({ x: FIELD.x + (q.x + 0.5) * CELL.w, y: FIELD.y + (q.y + 0.5) * CELL.h });
 const el = (id: string) => document.getElementById(id)!;
 const button = (id: string) => el(id) as HTMLButtonElement;
+// A die face: nine cells, pips chosen by CSS from data-v.
+const die = (value: number, cls = '') => {
+  const d = document.createElement('span');
+  d.className = `die ${cls}`;
+  d.dataset.v = String(value);
+  d.setAttribute('aria-label', `Die showing ${value}`);
+  for (let i = 0; i < 9; i++) d.append(document.createElement('i'));
+  return d;
+};
 
 let pitch: PitchScene | undefined;
 
@@ -30,6 +36,10 @@ class PitchScene extends Phaser.Scene {
   tokens: Token[] = [];
   marks!: Phaser.GameObjects.Graphics;
   ball!: Phaser.GameObjects.Image;
+  ballShadow!: Phaser.GameObjects.Image;
+  ring!: Phaser.GameObjects.Arc;
+  // Ground position of the ball; the sprite is drawn above it when it is in the air.
+  spot = { x: 0, y: 0 };
   timer = 0;
 
   constructor() { super('pitch'); }
@@ -42,13 +52,23 @@ class PitchScene extends Phaser.Scene {
   }
   create() {
     pitch = this;
-    this.drawField();
+    const source = (key: string) => this.textures.get(key).getSourceImage() as HTMLImageElement;
+    this.textures.addCanvas('pitch-art', paintPitch());
+    this.textures.addCanvas('shade', paintShadow());
+    this.textures.addCanvas('ball-art', paintBall(source('ball')));
+    for (const p of this.state.players) {
+      this.textures.addCanvas(`token-${p.side}-${p.number}`, paintToken(source(`${p.side}-${p.number}`), p.side));
+    }
+    this.add.image(WIDTH / 2, HEIGHT / 2, 'pitch-art').setDepth(0);
     this.marks = this.add.graphics().setDepth(1);
     this.tokens = this.state.players.map(p => ({
-      shadow: this.add.circle(0, 0, 33, 0x07110d, 0.35).setDepth(2),
-      body: this.add.image(0, 0, `${p.side}-${p.number}`).setDisplaySize(68, 68).setDepth(4)
+      shadow: this.add.image(0, 0, 'shade').setDisplaySize(96, 70).setDepth(2),
+      body: this.add.image(0, 0, `token-${p.side}-${p.number}`).setDisplaySize(86, 86).setDepth(4)
     }));
-    this.ball = this.add.image(0, 0, 'ball').setDisplaySize(30, 30).setDepth(6);
+    this.ballShadow = this.add.image(0, 0, 'shade').setDisplaySize(42, 28).setDepth(5);
+    this.ball = this.add.image(0, 0, 'ball-art').setDisplaySize(36, 36).setDepth(6);
+    this.ring = this.add.circle(0, 0, 46).setStrokeStyle(5, 0xffe14a).setDepth(3).setVisible(false);
+    this.tweens.add({ targets: this.ring, alpha: 0.35, duration: 520, yoyo: true, repeat: -1 });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (p.wasCanceled) return;
       const w = this.cameras.main.getWorldPoint(p.x, p.y);
@@ -117,7 +137,7 @@ class PitchScene extends Phaser.Scene {
     let ticks = 0;
     this.timer = window.setInterval(() => {
       if (++ticks < 10) {
-        document.querySelectorAll('.die').forEach(d => { d.textContent = FACES[rollDie() - 1]; });
+        document.querySelectorAll<HTMLElement>('.die').forEach(d => { d.dataset.v = String(rollDie()); });
         return;
       }
       window.clearInterval(this.timer);
@@ -150,6 +170,7 @@ class PitchScene extends Phaser.Scene {
   restart() {
     window.clearInterval(this.timer);
     this.tweens.killAll();
+    this.tweens.add({ targets: this.ring, alpha: 0.35, duration: 520, yoyo: true, repeat: -1 });
     this.state = kickoff('blue');
     this.selected = this.target = this.action = this.result = null;
     this.phase = 'SELECT_PLAYER';
@@ -166,25 +187,44 @@ class PitchScene extends Phaser.Scene {
     this.state.players.forEach((p, i) => {
       const { x, y } = centre(p);
       go([this.tokens[i].body], x, y);
-      go([this.tokens[i].shadow], x + 3, y + 5);
+      go([this.tokens[i].shadow], x + 7, y + 13);
     });
     const spot = centre(this.state.ball);
     const held = this.state.ball.carrier !== null;
-    go([this.ball], spot.x + (held ? 27 : 0), spot.y + (held ? 22 : 0));
+    this.flyBall(spot.x + (held ? 30 : 0), spot.y + (held ? 26 : 0), duration);
     if (done) this.time.delayedCall(duration + 30, done);
+  }
+
+  // Long passes and shots rise off the grass while the shadow stays on it.
+  flyBall(x: number, y: number, duration: number) {
+    const from = { ...this.spot };
+    const height = Math.min(90, Math.hypot(x - from.x, y - from.y) * 0.22);
+    const draw = (t: number) => {
+      this.spot = { x: from.x + (x - from.x) * t, y: from.y + (y - from.y) * t };
+      const lift = Math.sin(Math.PI * t) * height;
+      const size = 36 + lift * 0.22;
+      this.ball.setPosition(this.spot.x, this.spot.y - lift).setDisplaySize(size, size).setAngle(t * 360);
+      this.ballShadow.setPosition(this.spot.x + 5, this.spot.y + 12).setAlpha(1 - lift / 180);
+    };
+    if (!duration || (from.x === x && from.y === y)) draw(1);
+    else this.tweens.addCounter({ from: 0, to: 1, duration, ease: 'Sine.easeInOut', onUpdate: tw => draw(tw.getValue() ?? 1) });
   }
 
   drawMarks() {
     const g = this.marks.clear();
     const actor = this.player(this.selected);
     const cell = (q: Square, colour: number, alpha: number) => {
-      g.fillStyle(colour, alpha).fillRoundedRect(FIELD.x + q.x * CELL.w + 4, FIELD.y + q.y * CELL.h + 4, CELL.w - 8, CELL.h - 8, 8);
+      const x = FIELD.x + q.x * CELL.w + 5, y = FIELD.y + q.y * CELL.h + 5;
+      g.fillStyle(colour, alpha).fillRoundedRect(x, y, CELL.w - 10, CELL.h - 10, 14);
+      g.lineStyle(3, colour, 0.95).strokeRoundedRect(x, y, CELL.w - 10, CELL.h - 10, 14);
     };
-    g.lineStyle(1, 0xf1ead2, 0.18);
+    g.lineStyle(1, 0xffffff, 0.1);
     for (let x = 1; x < COLS; x++) g.lineBetween(FIELD.x + x * CELL.w, FIELD.y, FIELD.x + x * CELL.w, FIELD.y + FIELD.h);
     for (let y = 1; y < ROWS; y++) g.lineBetween(FIELD.x, FIELD.y + y * CELL.h, FIELD.x + FIELD.w, FIELD.y + y * CELL.h);
+    this.ring.setVisible(!!actor);
     if (!actor) return;
-    cell(actor, 0xffc627, 0.55);
+    const here = centre(actor);
+    this.ring.setPosition(here.x, here.y);
     if (this.phase === 'CHOOSE_TARGET' && this.action === 'move') moveTargets(this.state, actor).forEach(q => cell(q, 0xf1ead2, 0.32));
     else if (this.phase === 'CHOOSE_TARGET') targets(this.state, actor, this.action as Action).forEach(q => cell(q, 0x7fd4ff, 0.5));
     if (this.phase === 'PREVIEW') {
@@ -248,7 +288,7 @@ class PitchScene extends Phaser.Scene {
     const buttons = line('div', 'tray-buttons', '');
     if (this.phase === 'PREVIEW') {
       const p = preview(this.state, actor, this.action as Action, target);
-      dice.append(line('span', 'die idle', FACES[4]));
+      dice.append(die(5, 'idle'));
       buttons.append(act('ROLL', 'roll', () => this.roll()), act('CANCEL', 'tray-cancel', () => this.cancel()));
       tray.replaceChildren(
         line('h2', '', `${(this.action as string).toUpperCase()} · ${playerName(actor)} → ${playerName(target)}`),
@@ -259,7 +299,7 @@ class PitchScene extends Phaser.Scene {
     for (const d of this.result!.dice) {
       const box = line('div', 'die-box', '');
       const sum = `${d.value} ${d.bonus < 0 ? '-' : '+'} ${Math.abs(d.bonus)} = ${d.value + d.bonus}`;
-      box.append(line('span', 'die', FACES[d.value - 1]), line('small', '', d.label), line('b', '', rolling ? '…' : sum));
+      box.append(die(d.value, rolling ? 'rolling' : 'landed'), line('small', '', d.label), line('b', '', rolling ? '…' : sum));
       dice.append(box);
     }
     if (rolling) {
@@ -270,29 +310,6 @@ class PitchScene extends Phaser.Scene {
     buttons.append(act('CONTINUE', 'continue', () => this.next()));
     const turn = r.state.winner ? 'Match over' : `${sideName(other(this.state.active))} to play`;
     tray.replaceChildren(line('h2', r.goal ? 'goal' : '', r.title), dice, line('p', 'mods', `${r.detail} ${turn}.`), buttons);
-  }
-
-  drawField() {
-    const g = this.add.graphics();
-    const right = FIELD.x + FIELD.w, bottom = FIELD.y + FIELD.h, midY = HEIGHT / 2;
-    // Cork board edge around the grass.
-    g.fillStyle(0xa8844f, 1).fillRect(0, 0, WIDTH, HEIGHT);
-    g.fillStyle(0x3f6a22, 1).fillRect(10, 10, WIDTH - 20, HEIGHT - 20);
-    for (let i = 0; i < 10; i += 2) {
-      g.fillStyle(0x527e2b, 1).fillRect(FIELD.x + i * FIELD.w / 10, 10, FIELD.w / 10, HEIGHT - 20);
-    }
-    g.fillStyle(0x1f2a18, 0.55);
-    g.fillRect(FIELD.x - 22, midY - 88, 22, 176);
-    g.fillRect(right, midY - 88, 22, 176);
-    g.lineStyle(3, 0xf1ead2, 0.95);
-    g.strokeRect(FIELD.x, FIELD.y, FIELD.w, FIELD.h);
-    g.lineBetween(WIDTH / 2, FIELD.y, WIDTH / 2, bottom);
-    g.strokeCircle(WIDTH / 2, midY, 82);
-    g.strokeRect(FIELD.x, midY - 145, 150, 290);
-    g.strokeRect(right - 150, midY - 145, 150, 290);
-    g.strokeRect(FIELD.x, midY - 88, 62, 176);
-    g.strokeRect(right - 62, midY - 88, 62, 176);
-    g.fillStyle(0xf1ead2, 1).fillCircle(WIDTH / 2, midY, 4);
   }
 }
 

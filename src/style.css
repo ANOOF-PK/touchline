@@ -89,8 +89,6 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
 #tray .odds { font-weight: 800; }
 .dice { display: flex; justify-content: center; gap: 14px; }
 .die-box { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; font-size: 11px; }
-.die { font-size: 76px; line-height: 1; }
-.die.idle { opacity: .5; }
 .die-box b { font-size: 14px; }
 .tray-buttons { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
 #tray .action-btn { background: #1a251e; color: #f1ead2; font-size: 13px; padding: 12px 22px; }
@@ -126,8 +124,6 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
 #tray .odds { font-weight: 800; }
 .dice { display: flex; justify-content: center; gap: 14px; }
 .die-box { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; font-size: 11px; }
-.die { font-size: 76px; line-height: 1; }
-.die.idle { opacity: .5; }
 .die-box b { font-size: 14px; }
 .tray-buttons { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
 #tray .action-btn { background: #1a251e; color: #f1ead2; font-size: 13px; padding: 12px 22px; }
@@ -148,7 +144,7 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
   .actions { flex-wrap: nowrap; gap: 5px; }
   .instruction { font-size: 10px; }
   #tray { padding: 8px 12px; }
-  .die { font-size: 50px; }
+  .die { --s: 46px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .action-btn.quiet { background: transparent; color: #c9d0c8; border: 1px solid #ffffff30; }
 [hidden] { display: none !important; }
@@ -164,11 +160,76 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
 #tray .odds { font-weight: 800; }
 .dice { display: flex; justify-content: center; gap: 14px; }
 .die-box { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; font-size: 11px; }
-.die { font-size: 76px; line-height: 1; }
-.die.idle { opacity: .5; }
 .die-box b { font-size: 14px; }
 .tray-buttons { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
 #tray .action-btn { background: #1a251e; color: #f1ead2; font-size: 13px; padding: 12px 22px; }
 #tray #tray-cancel { background: transparent; color: #1a251e; border: 1px solid #1a251e55; }
 .mobile-note { display: none; }
 }
+
+/* Glossy arcade skin */
+body { background: radial-gradient(ellipse at 50% 40%, #24488f 0, #101c45 55%, #070b1f 100%); }
+.topbar { border-bottom-color: #ffffff1f; }
+.match-meta, .eyebrow, .instruction { color: #cfe0ff; }
+.team {
+  color: #fff; font-weight: 500; padding: 4px 14px; border-radius: 999px;
+  border: 1px solid #ffffff40; box-shadow: inset 0 2px 0 #ffffff55, 0 5px 14px #0008;
+}
+.team strong { color: #fff; text-shadow: 0 2px 3px #0009; }
+.team-blue { justify-self: start; background: linear-gradient(#3fb0ff, #0b4bc2); }
+.team-red { justify-self: end; background: linear-gradient(#ff6a55, #b40f22); }
+.team .team-dot, .team-blue .team-dot, .team-red .team-dot { background: #fff; }
+.score-centre { color: #ffe27a; font-weight: 500; }
+#game { border: 0; border-radius: 16px; box-shadow: 0 22px 50px #000b, 0 0 0 1px #ffd65c66, 0 0 34px #2d8bff55; }
+.controls { border-top-color: #ffffff1f; }
+.action-btn, #tray .action-btn {
+  color: #3a2300; font-weight: 500; border: 0; border-radius: 10px;
+  background: linear-gradient(#fff2a8 0, #ffd23d 45%, #f59f0a 100%);
+  box-shadow: inset 0 2px 0 #ffffffb0, 0 4px 0 #9a5b00, 0 7px 12px #0007;
+}
+.action-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 #ffffffb0, 0 1px 0 #9a5b00; }
+.action-btn:disabled { opacity: 1; color: #8793b5; background: linear-gradient(#333f6b, #232c50); box-shadow: inset 0 1px 0 #ffffff20, 0 4px 0 #141a33; }
+.action-btn.quiet:not(:disabled) { color: #fff; background: linear-gradient(#6d7fb8, #3a477a); box-shadow: inset 0 2px 0 #ffffff50, 0 4px 0 #222b50; }
+#tray {
+  color: #fff; border: 3px solid #ffd23d; border-radius: 20px;
+  background: linear-gradient(#2b55b0f7, #101c4bf7);
+  box-shadow: inset 0 2px 0 #ffffff50, 0 24px 80px #000c;
+}
+#tray h2 { text-shadow: 0 3px 4px #0009; }
+#tray h2.goal { color: #ffe14a; font-size: 40px; text-shadow: 0 4px 0 #a85f00, 0 0 24px #ffd23d; }
+#tray #tray-cancel { color: #fff; border: 0; background: linear-gradient(#6d7fb8, #3a477a); box-shadow: inset 0 2px 0 #ffffff50, 0 4px 0 #222b50; }
+.die {
+  --s: 74px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); flex: none;
+  width: var(--s); height: var(--s); padding: calc(var(--s) * .11); margin: 4px 0 10px;
+  border-radius: calc(var(--s) * .22);
+  background: radial-gradient(circle at 30% 22%, #fff 0, #f4f6fb 45%, #c4cbdd 100%);
+  box-shadow: inset 0 -5px 8px #7d87a455, inset 0 3px 3px #fff, 0 6px 0 #8e98b8, 0 14px 18px #0009;
+}
+.die i { place-self: center; width: 72%; height: 72%; border-radius: 50%; }
+.die[data-v="1"] i:nth-child(5),
+.die[data-v="2"] i:nth-child(3),
+.die[data-v="2"] i:nth-child(7),
+.die[data-v="3"] i:nth-child(3),
+.die[data-v="3"] i:nth-child(5),
+.die[data-v="3"] i:nth-child(7),
+.die[data-v="4"] i:nth-child(1),
+.die[data-v="4"] i:nth-child(3),
+.die[data-v="4"] i:nth-child(7),
+.die[data-v="4"] i:nth-child(9),
+.die[data-v="5"] i:nth-child(1),
+.die[data-v="5"] i:nth-child(3),
+.die[data-v="5"] i:nth-child(5),
+.die[data-v="5"] i:nth-child(7),
+.die[data-v="5"] i:nth-child(9),
+.die[data-v="6"] i:nth-child(1),
+.die[data-v="6"] i:nth-child(3),
+.die[data-v="6"] i:nth-child(4),
+.die[data-v="6"] i:nth-child(6),
+.die[data-v="6"] i:nth-child(7),
+.die[data-v="6"] i:nth-child(9) { background: radial-gradient(circle at 35% 30%, #5a6178, #0b0e1a 70%); box-shadow: inset 0 2px 3px #000, 0 1px 1px #fff; }
+.die.idle { opacity: .6; }
+.die.rolling { animation: tumble .32s linear infinite; }
+.die.landed { animation: land .42s ease-out; }
+@keyframes tumble { 25% { transform: rotate(18deg) translateY(-9px); } 50% { transform: rotate(-4deg) scale(.92); } 75% { transform: rotate(-18deg) translateY(-6px); } }
+@keyframes land { 0% { transform: translateY(-22px) scale(1.18); } 60% { transform: translateY(3px) scale(.95); } }
+@media (prefers-reduced-motion: reduce) { .die.rolling, .die.landed { animation: none; } }
