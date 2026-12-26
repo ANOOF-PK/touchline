@@ -13,6 +13,7 @@ type Player = {
 };
 const WIDTH = 1000;
 const HEIGHT = 600;
+const STOP_SPEED = 12;
 const FIELD = { x: 35, y: 35, w: 930, h: 530 };
 const FORMATION = [
   [120, 300], [260, 180], [260, 420],
@@ -33,6 +34,7 @@ class PitchScene extends Phaser.Scene {
   dragStart = { x: 0, y: 0 };
   toastTimer = 0;
   matchOver = false;
+  moving = false;
   constructor() { super('pitch'); }
   create() {
     pitch = this;
@@ -45,6 +47,7 @@ class PitchScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.pointerDown(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.pointerMove(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.pointerUp(p));
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.pointerUp(p));
     this.refreshUI();
   }
   drawField() {
@@ -89,7 +92,7 @@ class PitchScene extends Phaser.Scene {
     this.players.push({ body, side, vx: 0, vy: 0, number, keeper, shadow, label });
   }
   pointerDown(pointer: Phaser.Input.Pointer) {
-    if (this.matchOver || this.dragging) return;
+    if (this.matchOver || this.dragging || this.moving) return;
     const point = this.pointerToWorld(pointer);
     const player = this.players.find(p =>
       p.side === this.active &&
@@ -128,6 +131,7 @@ class PitchScene extends Phaser.Scene {
         this.ballVx = (dx / length) * speed * 1.2;
         this.ballVy = (dy / length) * speed * 1.2;
       }
+      this.moving = true;
       this.finishTurn();
     }
     this.dragging = false;
@@ -167,6 +171,20 @@ class PitchScene extends Phaser.Scene {
     for (const player of this.players) {
       player.shadow.setPosition(player.body.x + 3, player.body.y + 5);
       player.label.setPosition(player.body.x, player.body.y);
+    }
+    this.updateMoving();
+  }
+  updateMoving() {
+    const playerMoving = this.players.some(p => Math.hypot(p.vx, p.vy) > STOP_SPEED);
+    const moving = playerMoving || Math.hypot(this.ballVx, this.ballVy) > STOP_SPEED;
+    if (!moving) {
+      for (const player of this.players) { player.vx = 0; player.vy = 0; }
+      this.ballVx = 0;
+      this.ballVy = 0;
+    }
+    if (moving !== this.moving) {
+      this.moving = moving;
+      this.refreshUI();
     }
   }
   resolvePlayerCollisions() {
@@ -261,6 +279,8 @@ class PitchScene extends Phaser.Scene {
     if (instruction) {
       instruction.textContent = this.matchOver
       ? 'Match complete. Restart to play again.'
+      : this.moving
+      ? 'Wait for play to stop.'
       : `${this.active === 'blue' ? 'Blue' : 'Red'} team: choose a player, pull back and release.`;
     }
     if (period) period.textContent = this.matchOver ? 'FULL TIME' : 'IN PLAY';
@@ -281,6 +301,7 @@ class PitchScene extends Phaser.Scene {
     this.scores = { blue: 0, red: 0 };
     this.active = 'blue';
     this.matchOver = false;
+    this.moving = false;
     this.ball.setPosition(WIDTH / 2, HEIGHT / 2);
     this.ballVx = 0;
     this.ballVy = 0;
