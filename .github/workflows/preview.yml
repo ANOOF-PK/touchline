@@ -15,7 +15,12 @@ jobs:
       - run: npm install
       - run: npm test
       - name: Build
-        run: npm run build 2>&1 | tee build.log; status=${PIPESTATUS[0]}; grep 'error' build.log | head -9 | sed 's/^/::error::/'; exit $status
+        run: |
+          set +e
+          npm run build > build.log 2>&1; status=$?
+          cat build.log
+          grep -i 'error' build.log | head -9 | sed 's/^/::error::/'
+          exit $status
         shell: bash
       - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
       - name: Smoke test
