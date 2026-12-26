@@ -1,0 +1,312 @@
+import Phaser from 'phaser';
+import './style.css';
+type Side = 'blue' | 'red';
+type Player = {
+  body: Phaser.GameObjects.Arc;
+  side: Side;
+  vx: number;
+  vy: number;
+  number: number;
+  keeper: boolean;
+  shadow: Phaser.GameObjects.Arc;
+  label: Phaser.GameObjects.Text;
+};
+const WIDTH = 1000;
+const HEIGHT = 600;
+const FIELD = { x: 35, y: 35, w: 930, h: 530 };
+const FORMATION = [
+  [120, 300], [260, 180], [260, 420],
+  [410, 180], [410, 420], [485, 300]
+] as const;
+let pitch: PitchScene;
+class PitchScene extends Phaser.Scene {
+  players: Player[] = [];
+  ball!: Phaser.GameObjects.Arc;
+  ballShadow!: Phaser.GameObjects.Arc;
+  aimLine!: Phaser.GameObjects.Graphics;
+  ballVx = 0;
+  ballVy = 0;
+  active: Side = 'blue';
+  scores = { blue: 0, red: 0 };
+  selected: Player | null = null;
+  dragging = false;
+  dragStart = { x: 0, y: 0 };
+  toastTimer = 0;
+  matchOver = false;
+  constructor() { super('pitch'); }
+  create() {
+    pitch = this;
+    this.drawField();
+    this.aimLine = this.add.graphics().setDepth(10);
+    this.ballShadow = this.add.circle(WIDTH / 2 + 2, HEIGHT / 2 + 3, 8, 0x07110d, 0.35).setDepth(5);
+    this.ball = this.add.circle(WIDTH / 2, HEIGHT / 2, 7, 0xf2ead4)
+    .setStrokeStyle(2, 0x544d3e).setDepth(6);
+    this.createTeams();
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.pointerDown(p));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.pointerMove(p));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.pointerUp(p));
+    this.refreshUI();
+  }
+  drawField() {
+    const g = this.add.graphics();
+    g.fillGradientStyle(0x28533d, 0x28533d, 0x214a37, 0x214a37, 1);
+    g.fillRect(0, 0, WIDTH, HEIGHT);
+    for (let i = 0; i < 10; i++) {
+      g.fillStyle(i % 2 ? 0x173e2d : 0x356447, 0.13);
+      g.fillRect(FIELD.x + i * FIELD.w / 10, FIELD.y, FIELD.w / 10, FIELD.h);
+    }
+    g.lineStyle(2, 0xd8d5b6, 0.65);
+    g.strokeRect(FIELD.x, FIELD.y, FIELD.w, FIELD.h);
+    g.lineBetween(WIDTH / 2, FIELD.y, WIDTH / 2, FIELD.y + FIELD.h);
+    g.strokeCircle(WIDTH / 2, HEIGHT / 2, 82);
+    g.fillStyle(0xe5dfbd, 0.8).fillCircle(WIDTH / 2, HEIGHT / 2, 3);
+    for (const side of ['left', 'right'] as const) {
+      const x = side === 'left' ? FIELD.x : FIELD.x + FIELD.w - 150;
+      g.strokeRect(x, HEIGHT / 2 - 145, 150, 290);
+      g.strokeRect(side === 'left' ? FIELD.x : FIELD.x + FIELD.w - 62, HEIGHT / 2 - 75, 62, 150);
+    }
+    g.fillStyle(0x0d261b, 0.45);
+    g.fillRect(FIELD.x - 16, HEIGHT / 2 - 65, 16, 130);
+    g.fillRect(FIELD.x + FIELD.w, HEIGHT / 2 - 65, 16, 130);
+    g.lineStyle(2, 0xd8d5b6, 0.45);
+    g.strokeCircle(FIELD.x, FIELD.y, 20);
+    g.strokeCircle(FIELD.x + FIELD.w, FIELD.y, 20);
+    g.strokeCircle(FIELD.x, FIELD.y + FIELD.h, 20);
+    g.strokeCircle(FIELD.x + FIELD.w, FIELD.y + FIELD.h, 20);
+  }
+  createTeams() {
+    FORMATION.forEach(([x, y], i) => this.addPlayer('blue', x, y, i + 1, i === 0));
+    FORMATION.forEach(([x, y], i) => this.addPlayer('red', WIDTH - x, y, i + 1, i === 0));
+  }
+  addPlayer(side: Side, x: number, y: number, number: number, keeper: boolean) {
+    const color = side === 'blue' ? 0x8bbbd7 : 0xd77f70;
+    const shadow = this.add.circle(x + 3, y + 5, 19, 0x07110d, 0.3).setDepth(2);
+    const body = this.add.circle(x, y, 18, color)
+    .setStrokeStyle(3, side === 'blue' ? 0xd6e6eb : 0xf1d4c9).setDepth(4);
+    const label = this.add.text(x, y, String(number), {
+        fontFamily: 'DM Mono', fontSize: '12px', color: '#17231e', fontStyle: 'bold'
+      }).setOrigin(0.5).setDepth(5);
+    this.players.push({ body, side, vx: 0, vy: 0, number, keeper, shadow, label });
+  }
+  pointerDown(pointer: Phaser.Input.Pointer) {
+    if (this.matchOver || this.dragging) return;
+    const point = this.pointerToWorld(pointer);
+    const player = this.players.find(p =>
+      p.side === this.active &&
+      Phaser.Math.Distance.Between(point.x, point.y, p.body.x, p.body.y) < 25
+    );
+    if (!player) return;
+    this.selected = player;
+    this.dragging = true;
+    this.dragStart = { x: point.x, y: point.y };
+    this.drawAim(point.x, point.y);
+    this.refreshUI();
+  }
+  pointerMove(pointer: Phaser.Input.Pointer) {
+    if (!this.dragging || !this.selected) return;
+    const point = this.pointerToWorld(pointer);
+    this.drawAim(point.x, point.y);
+    const distance = Phaser.Math.Distance.Between(
+      this.dragStart.x, this.dragStart.y, point.x, point.y
+    );
+    this.setPower(Math.min(100, Math.round(distance / 1.45)));
+  }
+  pointerUp(pointer: Phaser.Input.Pointer) {
+    if (!this.dragging || !this.selected) return;
+    const point = this.pointerToWorld(pointer);
+    const dx = this.dragStart.x - point.x;
+    const dy = this.dragStart.y - point.y;
+    const length = Math.hypot(dx, dy);
+    if (length > 8) {
+      const speed = Math.min(650, length * 3.25);
+      this.selected.vx = (dx / length) * speed;
+      this.selected.vy = (dy / length) * speed;
+      const nearBall = Phaser.Math.Distance.Between(
+        this.selected.body.x, this.selected.body.y, this.ball.x, this.ball.y
+      ) < 46;
+      if (nearBall) {
+        this.ballVx = (dx / length) * speed * 1.2;
+        this.ballVy = (dy / length) * speed * 1.2;
+      }
+      this.finishTurn();
+    }
+    this.dragging = false;
+    this.selected = null;
+    this.aimLine.clear();
+    this.setPower(0);
+    this.refreshUI();
+  }
+  drawAim(x: number, y: number) {
+    if (!this.selected) return;
+    this.aimLine.clear();
+    this.aimLine.lineStyle(3, 0xf1d7a5, 0.9);
+    this.aimLine.lineBetween(this.selected.body.x, this.selected.body.y, x, y);
+    this.aimLine.fillStyle(0xf1d7a5, 0.9).fillCircle(x, y, 5);
+  }
+  finishTurn() {
+    this.active = this.active === 'blue' ? 'red' : 'blue';
+    this.refreshUI();
+  }
+  update(_time: number, deltaMs: number) {
+    const dt = Math.min(deltaMs / 1000, 0.04);
+    for (const player of this.players) {
+      player.body.x += player.vx * dt;
+      player.body.y += player.vy * dt;
+      player.vx *= Math.pow(0.16, dt);
+      player.vy *= Math.pow(0.16, dt);
+      this.keepInField(player.body, 18);
+    }
+    this.resolvePlayerCollisions();
+    this.ball.x += this.ballVx * dt;
+    this.ball.y += this.ballVy * dt;
+    this.ballVx *= Math.pow(0.11, dt);
+    this.ballVy *= Math.pow(0.11, dt);
+    this.ballShadow.setPosition(this.ball.x + 2, this.ball.y + 3);
+    this.resolveBallContacts();
+    this.checkBall();
+    for (const player of this.players) {
+      player.shadow.setPosition(player.body.x + 3, player.body.y + 5);
+      player.label.setPosition(player.body.x, player.body.y);
+    }
+  }
+  resolvePlayerCollisions() {
+    for (let i = 0; i < this.players.length; i++) {
+      for (let j = i + 1; j < this.players.length; j++) {
+        const a = this.players[i], b = this.players[j];
+        const dx = b.body.x - a.body.x, dy = b.body.y - a.body.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        if (distance < 36) {
+          const push = (36 - distance) * 0.5;
+          a.body.x -= (dx / distance) * push;
+          a.body.y -= (dy / distance) * push;
+          b.body.x += (dx / distance) * push;
+          b.body.y += (dy / distance) * push;
+        }
+      }
+    }
+  }
+  resolveBallContacts() {
+    for (const player of this.players) {
+      const dx = this.ball.x - player.body.x;
+      const dy = this.ball.y - player.body.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      if (distance < 25) {
+        this.ballVx += player.vx * 0.16;
+        this.ballVy += player.vy * 0.16;
+        this.ball.x += (dx / distance) * 1.2;
+        this.ball.y += (dy / distance) * 1.2;
+      }
+    }
+  }
+  keepInField(object: Phaser.GameObjects.Arc, radius: number) {
+    object.x = Phaser.Math.Clamp(object.x, FIELD.x + radius, FIELD.x + FIELD.w - radius);
+    object.y = Phaser.Math.Clamp(object.y, FIELD.y + radius, FIELD.y + FIELD.h - radius);
+  }
+  checkBall() {
+    const inGoalMouth = this.ball.y > HEIGHT / 2 - 64 && this.ball.y < HEIGHT / 2 + 64;
+    if (this.ball.x < FIELD.x - 5 && inGoalMouth) { this.score('red'); return; }
+    if (this.ball.x > FIELD.x + FIELD.w + 5 && inGoalMouth) { this.score('blue'); return; }
+    if (!inGoalMouth && (this.ball.x < FIELD.x + 5 || this.ball.x > FIELD.x + FIELD.w - 5)) {
+      this.ballVx *= -0.7;
+      this.ball.x = Phaser.Math.Clamp(this.ball.x, FIELD.x + 5, FIELD.x + FIELD.w - 5);
+    }
+    if (this.ball.y < FIELD.y + 5 || this.ball.y > FIELD.y + FIELD.h - 5) {
+      this.ballVy *= -0.7;
+      this.ball.y = Phaser.Math.Clamp(this.ball.y, FIELD.y + 5, FIELD.y + FIELD.h - 5);
+    }
+  }
+  score(side: Side) {
+    if (this.matchOver) return;
+    this.scores[side]++;
+    this.showToast(`${side === 'blue' ? 'NORTH' : 'SOUTH'} SCORES!`);
+    this.ball.setPosition(WIDTH / 2, HEIGHT / 2);
+    this.ballVx = 0;
+    this.ballVy = 0;
+    this.resetFormation();
+    this.active = side === 'blue' ? 'red' : 'blue';
+    if (this.scores[side] >= 3) {
+      this.matchOver = true;
+      this.showToast(`${side === 'blue' ? 'NORTH' : 'SOUTH'} WINS THE MATCH`);
+    }
+    this.refreshUI();
+  }
+  resetFormation() {
+    this.players.forEach((player, index) => {
+        const [x, y] = FORMATION[index % 6];
+        player.body.setPosition(index < 6 ? x : WIDTH - x, y);
+        player.vx = 0;
+        player.vy = 0;
+      });
+  }
+  pointerToWorld(pointer: Phaser.Input.Pointer) {
+    const camera = this.cameras.main;
+    return camera.getWorldPoint(pointer.x, pointer.y);
+  }
+  setPower(value: number) {
+    const fill = document.getElementById('power-fill');
+    if (fill) fill.style.width = `${value}%`;
+  }
+  refreshUI() {
+    const blue = document.getElementById('score-blue');
+    const red = document.getElementById('score-red');
+    const turn = document.getElementById('turn-label');
+    const instruction = document.getElementById('instruction');
+    const period = document.getElementById('period');
+    if (blue) blue.textContent = String(this.scores.blue);
+    if (red) red.textContent = String(this.scores.red);
+    if (turn) {
+      turn.textContent = this.active === 'blue' ? 'NORTH' : 'SOUTH';
+      turn.style.color = this.active === 'blue' ? '#8fb6d1' : '#d98b7d';
+    }
+    if (instruction) {
+      instruction.textContent = this.matchOver
+      ? 'Match complete. Restart to play again.'
+      : `${this.active === 'blue' ? 'Blue' : 'Red'} team: choose a player, pull back and release.`;
+    }
+    if (period) period.textContent = this.matchOver ? 'FULL TIME' : 'IN PLAY';
+    const pass = document.getElementById('pass') as HTMLButtonElement | null;
+    const shoot = document.getElementById('shoot') as HTMLButtonElement | null;
+    if (pass) pass.disabled = true;
+    if (shoot) shoot.disabled = true;
+  }
+  showToast(message: string) {
+    const element = document.getElementById('toast');
+    if (!element) return;
+    element.textContent = message;
+    element.classList.add('show');
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => element.classList.remove('show'), 1600);
+  }
+  restart() {
+    this.scores = { blue: 0, red: 0 };
+    this.active = 'blue';
+    this.matchOver = false;
+    this.ball.setPosition(WIDTH / 2, HEIGHT / 2);
+    this.ballVx = 0;
+    this.ballVy = 0;
+    this.resetFormation();
+    this.aimLine.clear();
+    this.dragging = false;
+    this.selected = null;
+    this.setPower(0);
+    this.refreshUI();
+    this.showToast('NEW MATCH · NORTH KICKS OFF');
+  }
+}
+const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    backgroundColor: '#28533d',
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      width: WIDTH,
+      height: HEIGHT
+    },
+    scene: [PitchScene],
+    render: { antialias: true, roundPixels: false }
+  });
+document.getElementById('restart')?.addEventListener('click', () => pitch?.restart());
+document.getElementById('pass')?.addEventListener('click', () => pitch?.showToast('Passing is planned for Phase 2.'));
+document.getElementById('shoot')?.addEventListener('click', () => pitch?.showToast('Dice shooting is planned for Phase 2.'));
+window.addEventListener('resize', () => game.scale.refresh());

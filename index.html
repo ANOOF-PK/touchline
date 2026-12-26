@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#101b17" />
+    <meta name="description" content="TOUCHLINE — a digital tabletop football game." />
+    <title>TOUCHLINE — Tabletop Football</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="wordmark" href="#" aria-label="Touchline home">
+          <span class="mark">T</span> TOUCHLINE
+        </a>
+        <div class="match-meta">
+          <span class="live-dot"></span><span>LOCAL MATCH</span>
+          <span class="meta-divider">·</span><span>FIRST TO 3</span>
+        </div>
+        <button id="restart" class="restart">■ <span>Restart</span></button>
+      </header>
+      <main class="game-shell">
+        <section class="scoreboard" aria-label="Score">
+          <div class="team team-blue">
+            <span class="team-dot"></span><span class="team-name">NORTH</span>
+            <strong id="score-blue">0</strong>
+          </div>
+          <div class="score-centre">
+            <span class="score-dash">—</span><span id="period">KICK OFF</span><span class="score-dash">—</span>
+          </div>
+          <div class="team team-red">
+            <strong id="score-red">0</strong><span class="team-name">SOUTH</span><span class="team-dot"></span>
+          </div>
+        </section>
+        <section class="pitch-wrap">
+          <div id="game" aria-label="Interactive tabletop football pitch"></div>
+          <div class="pitch-hint" id="pitch-hint">SELECT A PLAYER · PULL BACK · RELEASE</div>
+        </section>
+        <footer class="controls">
+          <div class="turn-block">
+            <span class="eyebrow">YOUR TURN</span><strong id="turn-label">NORTH</strong>
+          </div>
+          <div class="instruction" id="instruction">Choose a blue player, pull back and release.</div>
+          <div class="power-wrap">
+            <span class="eyebrow">FLICK POWER</span>
+            <div class="power-track"><div id="power-fill"></div></div>
+          </div>
+          <button id="pass" class="action-btn" disabled>PASS <span>■</span></button>
+          <button id="shoot" class="action-btn shoot" disabled>SHOOT <span>■</span></button>
+        </footer>
+        <div class="mobile-note">Rotate your device for a wider pitch experience.</div>
+      </main>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
