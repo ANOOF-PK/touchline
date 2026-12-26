@@ -9,7 +9,7 @@ import type { Square, State } from './rules';
 const TOKEN_R = 0.4;
 const TOKEN_H = 0.2;
 const BALL_R = 0.17;
-const DIE = 0.85;
+const DIE = 1.15;
 const world = (q: Square, y = 0) => new THREE.Vector3(q.x - (COLS - 1) / 2, y, q.y - (ROWS - 1) / 2);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -40,19 +40,20 @@ export class Table {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.82;
     host.append(this.renderer.domElement);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.55;
-    const sun = new THREE.DirectionalLight(0xfff4dc, 2.2);
+    this.scene.environmentIntensity = 0.45;
+    const sun = new THREE.DirectionalLight(0xfff4dc, 1.9);
     sun.position.set(-4, 9, 4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = sun.shadow.camera.bottom = -8;
     sun.shadow.camera.right = sun.shadow.camera.top = 8;
     sun.shadow.radius = 4;
-    this.scene.add(sun, new THREE.HemisphereLight(0xcfe4ff, 0x234018, 0.7), this.marks);
+    this.scene.add(sun, new THREE.HemisphereLight(0xcfe4ff, 0x234018, 0.5), this.marks);
 
     this.buildBoard();
     this.buildGoals();
@@ -203,7 +204,7 @@ export class Table {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     const tall = w < h * 1.05;
-    const tilt = THREE.MathUtils.degToRad(tall ? 62 : 54);
+    const tilt = THREE.MathUtils.degToRad(tall ? 64 : 60);
     const flat = new THREE.Vector3(tall ? -1 : 0, 0, tall ? 0 : 1);
     const from = flat.multiplyScalar(Math.cos(tilt)).setY(Math.sin(tilt));
     this.faces.forEach(f => { f.rotation.z = tall ? -Math.PI / 2 : 0; });
@@ -215,7 +216,7 @@ export class Table {
       this.camera.lookAt(0, 0, 0);
       this.camera.updateProjectionMatrix();
       this.camera.updateMatrixWorld();
-      const inside = corners.every(c => { const p = c.clone().project(this.camera); return Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98; });
+      const inside = corners.every(c => { const p = c.clone().project(this.camera); return Math.abs(p.x) < 0.995 && Math.abs(p.y) < 0.995; });
       if (inside) far = mid; else near = mid;
     }
     this.camera.position.copy(from).multiplyScalar(far);
@@ -358,7 +359,7 @@ export class Table {
       die.castShadow = true;
       this.scene.add(die);
       this.dice.push(die);
-      const end = new THREE.Vector3((i - (values.length - 1) / 2) * 1.35, DIE / 2, 0.4 + THREE.MathUtils.randFloatSpread(0.6));
+      const end = new THREE.Vector3((i - (values.length - 1) / 2) * 1.75, DIE / 2, 0.4 + THREE.MathUtils.randFloatSpread(0.6));
       const start = end.clone().add(new THREE.Vector3(-3.2, 2.6, 2));
       const final = new THREE.Quaternion().setFromAxisAngle(up, THREE.MathUtils.randFloatSpread(0.6))
         .multiply(new THREE.Quaternion().setFromUnitVectors(normals[value], up));

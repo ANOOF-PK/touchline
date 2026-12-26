@@ -107,7 +107,8 @@ body { background: radial-gradient(ellipse at 50% 45%, #1a2c24 0, #101b17 68%); 
   .controls { gap: 8px; min-height: 82px; flex-wrap: wrap; padding-top: 9px; }
   .turn-block { min-width: 64px; }
   .instruction { font-size: 10px; min-width: 110px; }
-  .actions { width: 100%; justify-content: space-between; gap: 6px; }
+  .actions { width: 100%; justify-content: space-between; gap: 4px; flex-wrap: nowrap; }
+  .actions .action-btn { padding: 10px 6px; flex: 1; }
     .action-btn { padding: 10px 11px; font-size: 9px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .action-btn.quiet { background: transparent; color: #c9d0c8; border: 1px solid #ffffff30; }
