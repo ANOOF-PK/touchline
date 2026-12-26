@@ -69,7 +69,7 @@ Tackler D6 + Defending vs carrier D6 + Ball control.
 
 ## Interface (minimum first)
 Turn, selected player and attributes, available actions, itemised modifiers, large animated dice showing the real values, named outcome, score and possession.
-Keep the existing art, scoreboard and 2D tabletop look.
+The table is rendered in 3D with Three.js, using the existing player art and scoreboard.
 
 ## Build order
 1. Rules module with injectable dice, plus tests for every table above.
