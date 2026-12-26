@@ -14,10 +14,13 @@ type Player = {
 const WIDTH = 1000;
 const HEIGHT = 600;
 const STOP_SPEED = 30;
+const MAX_STEP = 1 / 240;
+const BALL_BOUNCE = 0.6;
+const MAX_BALL_SPEED = 900;
 const FIELD = { x: 35, y: 35, w: 930, h: 530 };
 const FORMATION = [
   [120, 300], [260, 180], [260, 420],
-  [410, 180], [410, 420], [485, 300]
+  [410, 180], [410, 420], [455, 300]
 ] as const;
 let pitch: PitchScene;
 class PitchScene extends Phaser.Scene {
@@ -124,13 +127,6 @@ class PitchScene extends Phaser.Scene {
       const speed = Math.min(650, length * 3.25);
       this.selected.vx = (dx / length) * speed;
       this.selected.vy = (dy / length) * speed;
-      const nearBall = Phaser.Math.Distance.Between(
-        this.selected.body.x, this.selected.body.y, this.ball.x, this.ball.y
-      ) < 46;
-      if (nearBall) {
-        this.ballVx = (dx / length) * speed * 1.2;
-        this.ballVy = (dy / length) * speed * 1.2;
-      }
       this.moving = true;
       this.finishTurn();
     }
@@ -152,7 +148,17 @@ class PitchScene extends Phaser.Scene {
     this.refreshUI();
   }
   update(_time: number, deltaMs: number) {
-    const dt = Math.min(deltaMs / 1000, 0.04);
+    const frame = Math.min(deltaMs / 1000, 0.04);
+    const steps = Math.ceil(frame / MAX_STEP);
+    for (let i = 0; i < steps; i++) this.step(frame / steps);
+    this.ballShadow.setPosition(this.ball.x + 2, this.ball.y + 3);
+    for (const player of this.players) {
+      player.shadow.setPosition(player.body.x + 3, player.body.y + 5);
+      player.label.setPosition(player.body.x, player.body.y);
+    }
+    this.updateMoving();
+  }
+  step(dt: number) {
     for (const player of this.players) {
       player.body.x += player.vx * dt;
       player.body.y += player.vy * dt;
@@ -165,14 +171,8 @@ class PitchScene extends Phaser.Scene {
     this.ball.y += this.ballVy * dt;
     this.ballVx *= Math.pow(0.11, dt);
     this.ballVy *= Math.pow(0.11, dt);
-    this.ballShadow.setPosition(this.ball.x + 2, this.ball.y + 3);
     this.resolveBallContacts();
     this.checkBall();
-    for (const player of this.players) {
-      player.shadow.setPosition(player.body.x + 3, player.body.y + 5);
-      player.label.setPosition(player.body.x, player.body.y);
-    }
-    this.updateMoving();
   }
   updateMoving() {
     const playerMoving = this.players.some(p => Math.hypot(p.vx, p.vy) > STOP_SPEED);
@@ -208,12 +208,21 @@ class PitchScene extends Phaser.Scene {
       const dx = this.ball.x - player.body.x;
       const dy = this.ball.y - player.body.y;
       const distance = Math.hypot(dx, dy) || 1;
-      if (distance < 25) {
-        this.ballVx += player.vx * 0.16;
-        this.ballVy += player.vy * 0.16;
-        this.ball.x += (dx / distance) * 1.2;
-        this.ball.y += (dy / distance) * 1.2;
+      if (distance >= 25) continue;
+      const nx = dx / distance, ny = dy / distance;
+      this.ball.x = player.body.x + nx * 25;
+      this.ball.y = player.body.y + ny * 25;
+      // Speed of the ball towards the token along the contact normal.
+      const closing = (this.ballVx - player.vx) * nx + (this.ballVy - player.vy) * ny;
+      if (closing < 0) {
+        this.ballVx -= (1 + BALL_BOUNCE) * closing * nx;
+        this.ballVy -= (1 + BALL_BOUNCE) * closing * ny;
       }
+    }
+    const speed = Math.hypot(this.ballVx, this.ballVy);
+    if (speed > MAX_BALL_SPEED) {
+      this.ballVx *= MAX_BALL_SPEED / speed;
+      this.ballVy *= MAX_BALL_SPEED / speed;
     }
   }
   keepInField(object: Phaser.GameObjects.Arc, radius: number) {
