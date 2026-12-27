@@ -4,6 +4,10 @@ import {
 } from './rules';
 import type { Action, Player, Result, Side, Square, State } from './rules';
 import { Table } from './scene';
+import { plan } from './cpu';
+import { setupMenu } from './menu';
+import { COLOURS, loadSettings } from './settings';
+import type { Settings } from './settings';
 
 // KICKOFF is instant; RESOLVE and END_TURN happen when the result is dismissed.
 type Phase = 'SELECT_PLAYER' | 'CHOOSE_ACTION' | 'CHOOSE_TARGET' | 'PREVIEW' | 'ROLLING' | 'RESULT' | 'RESOLVE' | 'FULL_TIME';
@@ -32,11 +36,75 @@ class Game {
   table: Table;
   autoFlip = true;
   lastTurn = '';
+  settings: Settings = loadSettings();
+  // False until a match is started from the menu.
+  live = false;
+  thinking = false;
 
   constructor() {
-    this.table = new Table(el('game'), this.state, import.meta.env.BASE_URL, q => this.tap(q));
+    this.table = new Table(el('game'), this.state, import.meta.env.BASE_URL, q => { if (!this.locked()) this.tap(q); });
     try { this.autoFlip = localStorage.getItem('touchline-flip') !== 'off'; } catch { /* storage blocked */ }
     this.refresh();
+  }
+
+  // True while the computer is playing, so taps cannot interfere.
+  locked() { return this.settings.mode === 'cpu' && this.state.active === 'red' && !this.state.winner; }
+
+  name(side: Side) { return this.settings.mode === 'cpu' ? (side === 'blue' ? 'YOU' : 'CPU') : sideName(side); }
+
+  words(text: string) {
+    return this.settings.mode === 'cpu' ? text.replace(/NORTH/g, 'YOUR').replace(/SOUTH/g, 'CPU') : text;
+  }
+
+  start(settings: Settings) {
+    this.settings = settings;
+    const root = document.documentElement.style;
+    for (const side of ['blue', 'red'] as Side[]) {
+      const colour = COLOURS[settings.colours[side]];
+      root.setProperty(`--${side}-light`, colour.light);
+      root.setProperty(`--${side}-dark`, colour.dark);
+      el(`card-${side}`).querySelector('.who span')!.textContent = this.name(side);
+    }
+    this.table.setColours(this.state, { blue: COLOURS[settings.colours.blue].hex, red: COLOURS[settings.colours.red].hex });
+    this.live = true;
+    this.restart();
+  }
+
+  // The computer's turn, at a pace a person can follow. A restart drops these waits, which ends it.
+  async cpuTurn() {
+    if (this.thinking || !this.live || !this.locked() || this.phase !== 'SELECT_PLAYER') return;
+    this.thinking = true;
+    await this.table.wait(1400);
+    const choice = plan(this.state);
+    if (choice.move) {
+      this.selected = choice.move.id;
+      this.action = 'move';
+      this.phase = 'CHOOSE_TARGET';
+      this.refresh();
+      await this.table.wait(700);
+      this.state = move(this.state, choice.move.id, choice.move.to);
+      this.phase = 'CHOOSE_ACTION';
+      this.action = null;
+      this.refresh();
+      await this.table.settle(this.state);
+    }
+    if (choice.act) {
+      this.selected = choice.act.id;
+      this.action = choice.act.action;
+      this.target = choice.act.target;
+      this.phase = 'PREVIEW';
+      this.refresh();
+      await this.table.wait(1100);
+      await this.roll();
+      await this.table.wait(1600);
+      this.thinking = false;
+      await this.next();
+    } else {
+      await this.table.wait(500);
+      this.thinking = false;
+      this.phase = 'SELECT_PLAYER';
+      this.end();
+    }
   }
 
   player(id: number | null) { return this.state.players.find(p => p.id === id); }
@@ -98,6 +166,7 @@ class Game {
     this.result = result;
     this.phase = 'ROLLING';
     this.refresh();
+    const thrown = this.table.throwDice(result.dice.map(d => ({ value: d.value, side: d.side })));
     const sides = [...new Set(result.dice.map(d => d.side))];
     for (const side of sides) el(`dice-${side}`).replaceChildren(die(rollDie(), 'rolling'));
     for (let i = 0; i < 9; i++) {
@@ -106,6 +175,8 @@ class Game {
       buzz(12);
       document.querySelectorAll<HTMLElement>('.die.rolling').forEach(d => { d.dataset.v = String(rollDie()); });
     }
+    await thrown;
+    if (this.result !== result) return;
     for (const side of sides) {
       const mine = result.dice.filter(d => d.side === side);
       el(`dice-${side}`).replaceChildren(...mine.map(d => die(d.value, mine.length > 1 ? 'landed small' : 'landed')));
@@ -127,7 +198,9 @@ class Game {
     this.state = state;
     this.phase = 'RESOLVE';
     this.selected = this.target = this.action = this.result = null;
+    this.table.hideDice();
     this.refresh(before);
+    if (goal) this.banner('GOAL!', side);
     if (action === 'shoot') await this.table.shoot(side === 'blue' ? 1 : -1, goal, target);
     else if (action === 'pass') await this.table.pass(target);
     else await this.table.lunge(actor, target);
@@ -147,15 +220,16 @@ class Game {
 
   restart() {
     this.table.clear();
-    this.state = kickoff('blue');
+    this.state = { ...kickoff('blue'), target: this.settings.goals };
     this.lastTurn = '';
+    this.thinking = false;
     for (const side of ['blue', 'red']) {
       el(`dice-${side}`).replaceChildren(die(1, 'idle'));
       el(`sum-${side}`).textContent = '';
     }
     this.selected = this.target = this.action = this.result = null;
     this.phase = 'SELECT_PLAYER';
-    this.table.snap(this.state);
+    this.table.intro(this.state);
     this.refresh();
   }
 
@@ -180,8 +254,12 @@ class Game {
 
   // A large "your turn" banner each time the turn changes hands.
   announce(side: Side) {
+    this.banner(this.name(side) === 'YOU' ? 'YOUR TURN' : `${this.name(side)}'S TURN`, side);
+  }
+
+  banner(message: string, side: Side) {
     const banner = el('banner');
-    banner.textContent = `${sideName(side)}'S TURN`;
+    banner.textContent = message;
     banner.className = side;
     void banner.offsetWidth; // restart the animation
     banner.classList.add('show');
@@ -194,24 +272,29 @@ class Game {
     const choosing = this.phase === 'CHOOSE_ACTION' || this.phase === 'CHOOSE_TARGET';
 
     if (this.phase !== 'RESOLVE') {
-      this.table.face(s, this.autoFlip);
-      if (!s.winner && this.lastTurn !== s.active) {
+      this.table.face(s, this.autoFlip && this.settings.mode === 'pvp');
+      if (this.live && !s.winner && this.lastTurn !== s.active) {
         this.lastTurn = s.active;
         this.announce(s.active);
       }
     }
+    const you = (side: Side) => this.name(side) === 'YOU';
+    const cpu = this.settings.mode === 'cpu' && s.active === 'red' && !s.winner;
     document.body.dataset.turn = s.active;
-    el('turn-label').textContent = s.winner ? `${sideName(s.winner)} WINS` : `${sideName(s.active)}'S TURN`;
-    el('period').textContent = s.winner ? 'FULL TIME' : holder ? `${sideName(holder.side)} HAS THE BALL` : 'LOOSE BALL';
+    document.body.dataset.cpu = String(cpu);
+    el('turn-label').textContent = s.winner ? `${this.name(s.winner)} ${you(s.winner) ? 'WIN' : 'WINS'}`
+      : you(s.active) ? 'YOUR TURN' : `${this.name(s.active)}'S TURN`;
+    el('period').textContent = s.winner ? 'FULL TIME' : holder ? `${this.name(holder.side)} ${you(holder.side) ? 'HAVE' : 'HAS'} THE BALL` : 'LOOSE BALL';
+    el('flip').hidden = this.settings.mode === 'cpu';
     el('flip').textContent = this.autoFlip ? 'Flip: on' : 'Flip: off';
 
     for (const side of ['blue', 'red'] as Side[]) {
       const mine = !s.winner && s.active === side;
       el(`score-${side}`).textContent = String(s.score[side]);
       el(`card-${side}`).classList.toggle('active', mine);
-      const ready = mine && this.phase === 'PREVIEW';
+      const ready = mine && this.phase === 'PREVIEW' && !cpu;
       button(`dice-${side}`).disabled = !ready;
-      el(`status-${side}`).textContent = s.winner ? (s.winner === side ? 'WINNER' : 'FULL TIME') : !mine ? 'WAIT' : ready ? 'TAP DICE' : 'PLAY';
+      el(`status-${side}`).textContent = s.winner ? (s.winner === side ? 'WINNER' : 'FULL TIME') : !mine ? 'WAIT' : ready ? 'TAP DICE' : cpu ? 'THINKING' : 'PLAY';
       if (ready) {
         el(`dice-${side}`).replaceChildren(die(5));
         el(`sum-${side}`).textContent = '';
@@ -237,33 +320,40 @@ class Game {
     if (this.phase === 'PREVIEW') {
       const target = this.player(this.target)!;
       const p = preview(this.state, actor!, this.action as Action, target);
-      text('headline', `${(this.action as string).toUpperCase()} → ${playerName(target)}`);
+      text('headline', `${(this.action as string).toUpperCase()} → ${this.words(playerName(target))}`);
       text('detail', `${p.odds}  (${p.lines.slice(0, 3).join(', ')})`);
     } else if (this.phase === 'ROLLING') {
       text('headline', 'ROLLING…');
       text('detail', '');
     } else if (this.phase === 'RESULT') {
       text('headline', this.result!.title);
-      text('detail', this.result!.detail);
+      text('detail', this.words(this.result!.detail));
     } else if (this.phase !== 'RESOLVE') {
-      text('headline', s.winner ? `${sideName(s.winner)} wins the match`
+      text('headline', s.winner ? `${this.name(s.winner)} ${you(s.winner) ? 'win' : 'wins'} the match`
+        : cpu ? 'CPU is playing…'
         : this.phase === 'CHOOSE_TARGET' ? (this.action === 'move' ? 'Tap a lit square' : 'Tap a lit teammate')
-        : actor ? playerName(actor)
-        : s.moved ? 'Pick a player to act, or end turn' : `${sideName(s.active)}: tap one of your players`);
+        : actor ? this.words(playerName(actor))
+        : s.moved ? 'Pick a player to act, or end turn' : `${you(s.active) ? 'Your turn' : this.name(s.active)}: tap one of your players`);
       text('detail', s.winner ? 'Restart to play again.' : actor ? stats(actor) : '');
     }
     this.drawMarks();
+    if (cpu && this.phase === 'SELECT_PLAYER') queueMicrotask(() => void this.cpuTurn());
   }
 }
 
 const game = new Game();
+// Buttons do nothing while the computer is playing.
+const press = (id: string, act: () => unknown) => el(id).addEventListener('click', () => { if (!game.locked()) void act(); });
+for (const a of ['move', 'pass', 'shoot', 'tackle'] as const) press(a, () => game.choose(a));
+press('cancel', () => game.cancel());
+press('end', () => game.end());
+press('roll', () => game.roll());
+press('continue', () => game.next());
+for (const side of ['blue', 'red']) press(`dice-${side}`, () => game.roll());
 el('restart').addEventListener('click', () => game.restart());
-for (const a of ['move', 'pass', 'shoot', 'tackle'] as const) el(a).addEventListener('click', () => game.choose(a));
-el('cancel').addEventListener('click', () => game.cancel());
-el('end').addEventListener('click', () => game.end());
-el('roll').addEventListener('click', () => void game.roll());
-el('continue').addEventListener('click', () => void game.next());
-for (const side of ['blue', 'red']) el(`dice-${side}`).addEventListener('click', () => void game.roll());
 el('flip').addEventListener('click', () => game.toggleFlip());
+const menu = setupMenu(s => { game.table.paused = false; game.start(s); }, () => { game.table.paused = false; });
+el('home').addEventListener('click', () => { game.table.paused = true; menu.open(); });
+menu.open();
 // Used by the browser smoke test.
 Object.assign(window, { touchline: game });
