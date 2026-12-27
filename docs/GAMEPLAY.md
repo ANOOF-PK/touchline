@@ -77,3 +77,10 @@ The table is rendered in 3D with Three.js, using the existing player art and sco
 2. State machine and grid movement, replacing flick and physics code.
 3. Dice and outcome animations.
 4. Visual polish.
+
+## Turn and dice interface
+
+- A banner announces each turn. The side to play has a lit corner card and rings under its tokens.
+- Each side has its own dice box (NORTH bottom left, SOUTH bottom right; beside the pitch in landscape). Tap the lit die to roll.
+- The table turns to face the side to play. "Flip: off" keeps it still.
+- Vibration where the browser supports it (not on iPhone).

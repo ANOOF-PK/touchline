@@ -15,7 +15,7 @@ export type State = {
   atKickoff: boolean;
 };
 export type Roll = () => number;
-export type Die = { label: string; value: number; bonus: number };
+export type Die = { label: string; value: number; bonus: number; side: Side };
 export type Result = { state: State; dice: Die[]; title: string; detail: string; goal: boolean };
 
 export const COLS = 10;
@@ -165,9 +165,9 @@ export function resolve(s: State, id: number, action: Action, targetId: number, 
   const t = targets(s, p, action).find(q => q.id === targetId);
   if (!t) throw new Error('Illegal action');
   const dice: Die[] = [];
-  const throwDie = (label: string, bonus = 0) => {
+  const throwDie = (label: string, bonus = 0, side: Side = p.side) => {
     const value = roll();
-    dice.push({ label, value, bonus });
+    dice.push({ label, value, bonus, side });
     return value + bonus;
   };
   let next = s, title = '', detail = '', goal = false;
@@ -181,7 +181,7 @@ export function resolve(s: State, id: number, action: Action, targetId: number, 
       const marker = s.players.filter(q => q.side !== p.side)
         .sort((a, b) => steps(a, t) - steps(b, t) || a.id - b.id)[0];
       const mine = throwDie(`${playerName(t)} control`, STATS[t.role].control);
-      const theirs = throwDie(`${playerName(marker)} challenge`, STATS[marker.role].defending);
+      const theirs = throwDie(`${playerName(marker)} challenge`, STATS[marker.role].defending, marker.side);
       if (mine > theirs) { next = give(s, t); title = 'PASS HELD'; detail = `${playerName(t)} wins the contest.`; }
       else if (theirs > mine) { next = give(s, marker); title = 'INTERCEPTED'; detail = `${playerName(marker)} takes it.`; }
       else {
@@ -192,14 +192,14 @@ export function resolve(s: State, id: number, action: Action, targetId: number, 
     }
   } else if (action === 'shoot') {
     const shot = throwDie(`${playerName(p)} shot`, STATS[p.role].finishing + shotQuality(p));
-    const save = throwDie(`${playerName(t)} save`, KEEPER_BONUS);
+    const save = throwDie(`${playerName(t)} save`, KEEPER_BONUS, t.side);
     if (shot > save) { goal = true; title = 'GOAL'; detail = `${playerName(p)} scores.`; }
     else if (save > shot) { next = give(s, t); title = 'SAVED'; detail = `${playerName(t)} holds it.`; }
     else if (throwDie('Tie: 1-3 save, 4-6 rebound') <= 3) { next = give(s, t); title = 'SAVED'; detail = `${playerName(t)} holds it.`; }
     else { next = loose(s, freeSquare(s, t, p.side === 'blue' ? -1 : 1)); title = 'REBOUND'; detail = 'Loose beside the keeper.'; }
   } else {
     const tackle = throwDie(`${playerName(p)} tackle`, STATS[p.role].defending);
-    const keep = throwDie(`${playerName(t)} control`, STATS[t.role].control);
+    const keep = throwDie(`${playerName(t)} control`, STATS[t.role].control, t.side);
     if (tackle > keep) { next = give(s, p); title = 'BALL WON'; detail = `${playerName(p)} takes possession.`; }
     else if (keep > tackle) { title = 'TACKLE BEATEN'; detail = `${playerName(t)} keeps the ball.`; }
     else { next = loose(s, scatter(s, t, t.side, throwDie('Scatter'))); title = 'LOOSE BALL'; detail = 'Tackle tied.'; }

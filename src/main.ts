@@ -1,8 +1,8 @@
 import './style.css';
 import {
-  STATS, carrier, endTurn, kickoff, move, moveTargets, other, playerName, preview, resolve, rollDie, sideName, targets
+  STATS, carrier, endTurn, kickoff, move, moveTargets, playerName, preview, resolve, rollDie, sideName, targets
 } from './rules';
-import type { Action, Player, Result, Square, State } from './rules';
+import type { Action, Player, Result, Side, Square, State } from './rules';
 import { Table } from './scene';
 
 // KICKOFF is instant; RESOLVE and END_TURN happen when the result is dismissed.
@@ -19,6 +19,9 @@ const die = (value: number, cls = '') => {
   return d;
 };
 
+// Vibration works on Android. iPhone browsers do not offer it, so this does nothing there.
+const buzz = (pattern: number | number[]) => { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(pattern); };
+
 class Game {
   state: State = kickoff('blue');
   phase: Phase = 'SELECT_PLAYER';
@@ -27,9 +30,12 @@ class Game {
   target: number | null = null;
   result: Result | null = null;
   table: Table;
+  autoFlip = true;
+  lastTurn = '';
 
   constructor() {
     this.table = new Table(el('game'), this.state, import.meta.env.BASE_URL, q => this.tap(q));
+    try { this.autoFlip = localStorage.getItem('touchline-flip') !== 'off'; } catch { /* storage blocked */ }
     this.refresh();
   }
 
@@ -42,6 +48,7 @@ class Game {
     if (this.phase === 'CHOOSE_TARGET' && actor) {
       if (this.action === 'move') {
         if (moveTargets(this.state, actor).some(s => s.x === q.x && s.y === q.y)) {
+          buzz(20);
           this.state = move(this.state, actor.id, q);
           this.phase = 'CHOOSE_ACTION';
           this.action = null;
@@ -57,6 +64,7 @@ class Game {
       }
     }
     if (hit && hit.side === this.state.active) {
+      buzz(12);
       this.selected = hit.id;
       this.action = null;
       this.phase = 'CHOOSE_ACTION';
@@ -86,10 +94,26 @@ class Game {
   async roll() {
     if (this.phase !== 'PREVIEW') return;
     // The dice are thrown once, here. Everything after this only shows the result.
-    this.result = resolve(this.state, this.selected!, this.action as Action, this.target!, rollDie);
+    const result = resolve(this.state, this.selected!, this.action as Action, this.target!, rollDie);
+    this.result = result;
     this.phase = 'ROLLING';
     this.refresh();
-    await this.table.throwDice(this.result.dice.map(d => d.value));
+    const sides = [...new Set(result.dice.map(d => d.side))];
+    for (const side of sides) el(`dice-${side}`).replaceChildren(die(rollDie(), 'rolling'));
+    for (let i = 0; i < 9; i++) {
+      await this.table.wait(100);
+      if (this.result !== result) return;
+      buzz(12);
+      document.querySelectorAll<HTMLElement>('.die.rolling').forEach(d => { d.dataset.v = String(rollDie()); });
+    }
+    for (const side of sides) {
+      const mine = result.dice.filter(d => d.side === side);
+      el(`dice-${side}`).replaceChildren(...mine.map(d => die(d.value, mine.length > 1 ? 'landed small' : 'landed')));
+      el(`sum-${side}`).textContent = mine
+        .map((d, i) => (i ? `then ${d.value}` : `${d.value}${d.bonus < 0 ? '-' : '+'}${Math.abs(d.bonus)}=${d.value + d.bonus}`))
+        .join('\n');
+    }
+    buzz(result.goal ? [90, 50, 90, 50, 220] : 45);
     this.phase = 'RESULT';
     this.refresh();
   }
@@ -103,12 +127,12 @@ class Game {
     this.state = state;
     this.phase = 'RESOLVE';
     this.selected = this.target = this.action = this.result = null;
-    this.table.hideDice();
     this.refresh(before);
     if (action === 'shoot') await this.table.shoot(side === 'blue' ? 1 : -1, goal, target);
     else if (action === 'pass') await this.table.pass(target);
     else await this.table.lunge(actor, target);
     await this.table.settle(state);
+    if (goal) buzz([60, 40, 160]);
     this.phase = state.winner ? 'FULL_TIME' : 'SELECT_PLAYER';
     this.refresh();
   }
@@ -124,6 +148,11 @@ class Game {
   restart() {
     this.table.clear();
     this.state = kickoff('blue');
+    this.lastTurn = '';
+    for (const side of ['blue', 'red']) {
+      el(`dice-${side}`).replaceChildren(die(1, 'idle'));
+      el(`sum-${side}`).textContent = '';
+    }
     this.selected = this.target = this.action = this.result = null;
     this.phase = 'SELECT_PLAYER';
     this.table.snap(this.state);
@@ -142,78 +171,88 @@ class Game {
     });
   }
 
+  toggleFlip() {
+    this.autoFlip = !this.autoFlip;
+    try { localStorage.setItem('touchline-flip', this.autoFlip ? 'on' : 'off'); } catch { /* storage blocked */ }
+    buzz(12);
+    this.refresh();
+  }
+
+  // A large "your turn" banner each time the turn changes hands.
+  announce(side: Side) {
+    const banner = el('banner');
+    banner.textContent = `${sideName(side)}'S TURN`;
+    banner.className = side;
+    void banner.offsetWidth; // restart the animation
+    banner.classList.add('show');
+    buzz([30, 60, 30]);
+  }
+
   refresh(shown: State = this.state) {
     const s = shown, actor = this.player(this.selected), holder = carrier(s);
     const open = this.phase === 'SELECT_PLAYER' || this.phase === 'CHOOSE_ACTION';
     const choosing = this.phase === 'CHOOSE_ACTION' || this.phase === 'CHOOSE_TARGET';
-    el('score-blue').textContent = String(s.score.blue);
-    el('score-red').textContent = String(s.score.red);
-    el('period').textContent = s.winner ? 'FULL TIME' : holder ? `${sideName(holder.side)} BALL` : 'LOOSE BALL';
-    el('turn-label').textContent = sideName(s.active);
-    el('turn-label').style.color = s.active === 'blue' ? '#8fb6d1' : '#d98b7d';
 
-    button('move').disabled = !(choosing && actor && moveTargets(s, actor).length);
-    for (const a of ['pass', 'shoot', 'tackle'] as Action[]) {
-      button(a).disabled = !(choosing && actor && targets(s, actor, a).length);
+    if (this.phase !== 'RESOLVE') {
+      this.table.face(s, this.autoFlip);
+      if (!s.winner && this.lastTurn !== s.active) {
+        this.lastTurn = s.active;
+        this.announce(s.active);
+      }
     }
-    button('cancel').hidden = this.phase !== 'CHOOSE_TARGET';
-    button('end').disabled = !open;
+    document.body.dataset.turn = s.active;
+    el('turn-label').textContent = s.winner ? `${sideName(s.winner)} WINS` : `${sideName(s.active)}'S TURN`;
+    el('period').textContent = s.winner ? 'FULL TIME' : holder ? `${sideName(holder.side)} HAS THE BALL` : 'LOOSE BALL';
+    el('flip').textContent = this.autoFlip ? 'Flip: on' : 'Flip: off';
 
+    for (const side of ['blue', 'red'] as Side[]) {
+      const mine = !s.winner && s.active === side;
+      el(`score-${side}`).textContent = String(s.score[side]);
+      el(`card-${side}`).classList.toggle('active', mine);
+      const ready = mine && this.phase === 'PREVIEW';
+      button(`dice-${side}`).disabled = !ready;
+      el(`status-${side}`).textContent = s.winner ? (s.winner === side ? 'WINNER' : 'FULL TIME') : !mine ? 'WAIT' : ready ? 'TAP DICE' : 'PLAY';
+      if (ready) {
+        el(`dice-${side}`).replaceChildren(die(5));
+        el(`sum-${side}`).textContent = '';
+      }
+    }
+
+    const text = (id: string, value: string) => { el(id).textContent = value; };
+    const show = (id: string, visible: boolean) => { el(id).hidden = !visible; };
     const stats = (p: Player) => {
       const t = STATS[p.role];
-      return `${playerName(p)} · MOV ${t.move} PAS ${t.passing} FIN ${t.finishing} DEF ${t.defending} BAL ${t.control}`;
+      return `MOV ${t.move} · PAS ${t.passing} · FIN ${t.finishing} · DEF ${t.defending} · BAL ${t.control}`;
     };
-    el('instruction').textContent =
-      this.phase === 'FULL_TIME' ? `${sideName(s.winner!)} wins. Restart to play again.`
-      : this.phase === 'CHOOSE_TARGET' ? (this.action === 'move' ? 'Tap a lit square.' : 'Tap a lit teammate.')
-      : actor ? stats(actor)
-      : s.moved ? 'Select a player to act, or end the turn.'
-      : `${sideName(s.active)}: select a player.`;
 
-    this.drawTray();
-    this.drawMarks();
-  }
+    const acting = this.phase === 'SELECT_PLAYER' || choosing;
+    for (const id of ['move', 'pass', 'shoot', 'tackle', 'end']) show(id, acting || this.phase === 'RESOLVE' || this.phase === 'FULL_TIME');
+    show('cancel', this.phase === 'CHOOSE_TARGET' || this.phase === 'PREVIEW');
+    show('roll', this.phase === 'PREVIEW');
+    show('continue', this.phase === 'RESULT');
+    button('move').disabled = !(choosing && actor && moveTargets(s, actor).length);
+    for (const a of ['pass', 'shoot', 'tackle'] as Action[]) button(a).disabled = !(choosing && actor && targets(s, actor, a).length);
+    button('end').disabled = !open;
 
-  drawTray() {
-    const tray = el('tray');
-    const shown = this.phase === 'PREVIEW' || this.phase === 'RESULT';
-    tray.hidden = !shown;
-    if (!shown) return;
-    const actor = this.player(this.selected)!, target = this.player(this.target)!;
-    const line = (tag: string, cls: string, text: string) => {
-      const node = document.createElement(tag);
-      node.className = cls;
-      node.textContent = text;
-      return node;
-    };
-    const dice = document.createElement('div');
-    dice.className = 'dice';
-    const act = (text: string, id: string, run: () => void) => {
-      const b = line('button', 'action-btn', text) as HTMLButtonElement;
-      b.id = id;
-      b.addEventListener('click', run);
-      return b;
-    };
-    const buttons = line('div', 'tray-buttons', '');
     if (this.phase === 'PREVIEW') {
-      const p = preview(this.state, actor, this.action as Action, target);
-      dice.append(die(5, 'idle'));
-      buttons.append(act('ROLL', 'roll', () => void this.roll()), act('CANCEL', 'tray-cancel', () => this.cancel()));
-      tray.replaceChildren(
-        line('h2', '', `${(this.action as string).toUpperCase()} · ${playerName(actor)} → ${playerName(target)}`),
-        dice, line('p', 'mods', p.lines.join(' · ')), line('p', 'odds', p.odds), buttons);
-      return;
+      const target = this.player(this.target)!;
+      const p = preview(this.state, actor!, this.action as Action, target);
+      text('headline', `${(this.action as string).toUpperCase()} → ${playerName(target)}`);
+      text('detail', `${p.odds}  (${p.lines.slice(0, 3).join(', ')})`);
+    } else if (this.phase === 'ROLLING') {
+      text('headline', 'ROLLING…');
+      text('detail', '');
+    } else if (this.phase === 'RESULT') {
+      text('headline', this.result!.title);
+      text('detail', this.result!.detail);
+    } else if (this.phase !== 'RESOLVE') {
+      text('headline', s.winner ? `${sideName(s.winner)} wins the match`
+        : this.phase === 'CHOOSE_TARGET' ? (this.action === 'move' ? 'Tap a lit square' : 'Tap a lit teammate')
+        : actor ? playerName(actor)
+        : s.moved ? 'Pick a player to act, or end turn' : `${sideName(s.active)}: tap one of your players`);
+      text('detail', s.winner ? 'Restart to play again.' : actor ? stats(actor) : '');
     }
-    for (const d of this.result!.dice) {
-      const box = line('div', 'die-box', '');
-      const sum = `${d.value} ${d.bonus < 0 ? '-' : '+'} ${Math.abs(d.bonus)} = ${d.value + d.bonus}`;
-      box.append(die(d.value), line('small', '', d.label), line('b', '', sum));
-      dice.append(box);
-    }
-    const r = this.result!;
-    buttons.append(act('CONTINUE', 'continue', () => void this.next()));
-    const turn = r.state.winner ? 'Match over' : `${sideName(other(this.state.active))} to play`;
-    tray.replaceChildren(line('h2', r.goal ? 'goal' : '', r.title), dice, line('p', 'mods', `${r.detail} ${turn}.`), buttons);
+    this.drawMarks();
   }
 }
 
@@ -222,5 +261,9 @@ el('restart').addEventListener('click', () => game.restart());
 for (const a of ['move', 'pass', 'shoot', 'tackle'] as const) el(a).addEventListener('click', () => game.choose(a));
 el('cancel').addEventListener('click', () => game.cancel());
 el('end').addEventListener('click', () => game.end());
+el('roll').addEventListener('click', () => void game.roll());
+el('continue').addEventListener('click', () => void game.next());
+for (const side of ['blue', 'red']) el(`dice-${side}`).addEventListener('click', () => void game.roll());
+el('flip').addEventListener('click', () => game.toggleFlip());
 // Used by the browser smoke test.
 Object.assign(window, { touchline: game });

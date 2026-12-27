@@ -10,48 +10,38 @@
   <body>
     <div id="app">
       <header class="topbar">
-        <a class="wordmark" href="#" aria-label="Touchline home">
-          <img src="%BASE_URL%assets/wordmark.png" alt="TOUCHLINE" />
-        </a>
-        <div class="match-meta">
-          <span class="live-dot"></span><span>LOCAL MATCH</span>
-          <span class="meta-divider">·</span><span>FIRST TO 3</span>
-        </div>
-        <button id="restart" class="restart">■ <span>Restart</span></button>
+        <img class="wordmark" src="%BASE_URL%assets/wordmark.png" alt="TOUCHLINE" />
+        <div class="turn" aria-live="polite"><strong id="turn-label">NORTH'S TURN</strong><small id="period"></small></div>
+        <button id="flip" class="chip">Flip: on</button>
+        <button id="restart" class="chip">Restart</button>
       </header>
-      <main class="game-shell">
-        <section class="scoreboard" aria-label="Score">
-          <div class="team team-blue">
-            <span class="team-dot"></span><span class="team-name">NORTH</span>
-            <strong id="score-blue">0</strong>
-          </div>
-          <div class="score-centre">
-            <span class="score-dash">—</span><span id="period">KICK OFF</span><span class="score-dash">—</span>
-          </div>
-          <div class="team team-red">
-            <strong id="score-red">0</strong><span class="team-name">SOUTH</span><span class="team-dot"></span>
-          </div>
-        </section>
-        <section class="pitch-wrap">
-          <div id="game" aria-label="Interactive tabletop football pitch"></div>
-        </section>
-        <footer class="controls">
-          <div class="turn-block">
-            <span class="eyebrow">TURN</span><strong id="turn-label">NORTH</strong>
-          </div>
-          <div class="instruction" id="instruction" aria-live="polite">Select a player.</div>
+      <main class="board">
+        <div id="game" aria-label="Tabletop football pitch"></div>
+        <div class="info">
+          <div class="say" aria-live="polite"><b id="headline"></b><small id="detail"></small></div>
           <div class="actions">
-            <button id="move" class="action-btn" disabled>MOVE</button>
-            <button id="pass" class="action-btn" disabled>PASS</button>
-            <button id="shoot" class="action-btn" disabled>SHOOT</button>
-            <button id="tackle" class="action-btn" disabled>TACKLE</button>
+            <button id="move" class="action-btn">MOVE</button>
+            <button id="pass" class="action-btn">PASS</button>
+            <button id="shoot" class="action-btn">SHOOT</button>
+            <button id="tackle" class="action-btn">TACKLE</button>
+            <button id="roll" class="action-btn" hidden>ROLL</button>
+            <button id="continue" class="action-btn" hidden>CONTINUE</button>
             <button id="cancel" class="action-btn quiet" hidden>CANCEL</button>
             <button id="end" class="action-btn quiet">END TURN</button>
           </div>
-        </footer>
-        <div class="mobile-note">Rotate your device for a wider pitch experience.</div>
+        </div>
+        <section class="player blue" id="card-blue" aria-label="NORTH">
+          <div class="who"><span>NORTH</span><strong id="score-blue">0</strong></div>
+          <button class="dicebox" id="dice-blue" aria-label="Roll NORTH dice" disabled><span class="die idle" data-v="1"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button>
+          <div class="foot"><b id="status-blue">WAIT</b><small id="sum-blue"></small></div>
+        </section>
+        <section class="player red" id="card-red" aria-label="SOUTH">
+          <div class="who"><span>SOUTH</span><strong id="score-red">0</strong></div>
+          <button class="dicebox" id="dice-red" aria-label="Roll SOUTH dice" disabled><span class="die idle" data-v="1"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button>
+          <div class="foot"><b id="status-red">WAIT</b><small id="sum-red"></small></div>
+        </section>
       </main>
-      <div id="tray" role="dialog" aria-label="Dice" hidden></div>
+      <div id="banner" aria-hidden="true"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

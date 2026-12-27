@@ -9,7 +9,6 @@ import type { Square, State } from './rules';
 const TOKEN_R = 0.4;
 const TOKEN_H = 0.2;
 const BALL_R = 0.17;
-const DIE = 1.15;
 const world = (q: Square, y = 0) => new THREE.Vector3(q.x - (COLS - 1) / 2, y, q.y - (ROWS - 1) / 2);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -26,13 +25,15 @@ export class Table {
   private ball: THREE.Mesh;
   private ring: THREE.Mesh;
   private marks = new THREE.Group();
-  private dice: THREE.Mesh[] = [];
+  private teamRings: THREE.Mesh[] = [];
+  private flip = 0;
+  private turningTo = 0;
+  private latest?: State;
   private confetti: { mesh: THREE.Mesh; v: THREE.Vector3 }[] = [];
   private tweens: Tween[] = [];
   private eye = new THREE.Vector3();
   private shake = 0;
   private last = 0;
-  private diceMaterials: THREE.Material[];
 
   constructor(private host: HTMLElement, state: State, base: string, onTap: (q: Square) => void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -89,7 +90,15 @@ export class Table {
     this.ring.rotation.x = Math.PI / 2;
     this.ring.visible = false;
     this.scene.add(this.ball, this.ring);
-    this.diceMaterials = [2, 5, 1, 6, 3, 4].map(v => this.pips(v));
+    // A soft ring under every token of the side whose turn it is.
+    for (const p of state.players) {
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(TOKEN_R + 0.03, TOKEN_R + 0.2, 48),
+        new THREE.MeshBasicMaterial({ color: p.side === 'blue' ? 0x7fe0ff : 0xffb0a0, transparent: true, depthWrite: false }));
+      halo.rotation.x = -Math.PI / 2;
+      this.scene.add(halo);
+      this.teamRings.push(halo);
+    }
 
     const ray = new THREE.Raycaster();
     const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -179,24 +188,6 @@ export class Table {
     return ball;
   }
 
-  private pips(value: number) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#f7f5ee';
-    g.fillRect(0, 0, 128, 128);
-    const spots: Record<number, number[]> = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-    g.fillStyle = value === 1 ? '#c81e2b' : '#141828';
-    for (const s of spots[value]) {
-      g.beginPath();
-      g.arc(32 + (s % 3) * 32, 32 + Math.floor(s / 3) * 32, value === 1 ? 17 : 12, 0, Math.PI * 2);
-      g.fill();
-    }
-    const map = new THREE.CanvasTexture(c);
-    map.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshPhysicalMaterial({ map, roughness: 0.2, clearcoat: 1, envMapIntensity: 0.7 });
-  }
-
   // Tilted broadcast view. Tall screens look from behind a goal so the pitch stays large.
   private fit() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
@@ -205,9 +196,9 @@ export class Table {
     this.camera.aspect = w / h;
     const tall = w < h * 1.05;
     const tilt = THREE.MathUtils.degToRad(tall ? 64 : 60);
-    const flat = new THREE.Vector3(tall ? -1 : 0, 0, tall ? 0 : 1);
-    const from = flat.multiplyScalar(Math.cos(tilt)).setY(Math.sin(tilt));
-    this.faces.forEach(f => { f.rotation.z = tall ? -Math.PI / 2 : 0; });
+    const angle = (tall ? -Math.PI / 2 : 0) + this.flip;
+    const from = new THREE.Vector3(Math.sin(angle) * Math.cos(tilt), Math.sin(tilt), Math.cos(angle) * Math.cos(tilt));
+    this.faces.forEach(f => { f.rotation.z = angle; });
     const corners = [-1, 1].flatMap(x => [-1, 1].flatMap(z => [new THREE.Vector3(x * 5.55, 0, z * (ROWS / 2 + 0.45)), new THREE.Vector3(x * 5.55, 0.7, z * (ROWS / 2 + 0.45))]));
     let near = 5, far = 120;
     for (let i = 0; i < 30; i++) {
@@ -237,6 +228,10 @@ export class Table {
       }
     }
     this.ring.scale.setScalar(1 + Math.sin(now / 180) * 0.06);
+    this.teamRings.forEach((halo, i) => {
+      halo.position.set(this.tokens[i].position.x, 0.015, this.tokens[i].position.z);
+      (halo.material as THREE.MeshBasicMaterial).opacity = 0.6 + Math.sin(now / 260) * 0.3;
+    });
     for (const c of [...this.confetti]) {
       c.v.y -= 6 * dt;
       c.mesh.position.addScaledVector(c.v, dt);
@@ -262,9 +257,10 @@ export class Table {
   clear() {
     this.tweens = [];
     this.shake = 0;
+    this.turningTo = this.flip = 0;
+    this.fit();
     this.confetti.forEach(c => this.scene.remove(c.mesh));
     this.confetti = [];
-    this.hideDice();
     this.tokens.forEach(t => t.rotation.set(0, 0, 0));
   }
 
@@ -272,8 +268,24 @@ export class Table {
     if (state.atKickoff) return new THREE.Vector3(0, BALL_R, 0);
     const p = world(state.ball, BALL_R);
     // A held ball sits just outside its token.
-    if (state.ball.carrier !== null) p.add(new THREE.Vector3(0.36, 0, 0.3));
+    if (state.ball.carrier !== null) p.add(new THREE.Vector3(0.36, 0, 0.3).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.flip));
     return p;
+  }
+
+  // Highlight the side to play and, if asked, turn the table so they see it from their end.
+  face(state: State, autoFlip: boolean) {
+    this.latest = state;
+    this.teamRings.forEach((halo, i) => { halo.visible = !state.winner && state.players[i].side === state.active; });
+    const goal = autoFlip && state.active === 'red' ? Math.PI : 0;
+    if (goal === this.turningTo) return;
+    this.turningTo = goal;
+    const from = this.flip;
+    void this.tween(750, t => {
+      if (goal !== this.turningTo) return;
+      this.flip = from + (goal - from) * easeInOut(t);
+      this.fit();
+      if (t === 1) void this.settle(this.latest!);
+    });
   }
 
   snap(state: State) {
@@ -345,39 +357,6 @@ export class Table {
     });
     const spot = this.ballSpot(state);
     await Promise.all([...moves, this.rollBallTo(spot, 300 + spot.distanceTo(this.ball.position) * 90, 0)]);
-  }
-
-  // Dice tumble across the table and stop with the rolled values facing up.
-  async throwDice(values: number[]) {
-    this.hideDice();
-    const up = new THREE.Vector3(0, 1, 0);
-    const normals: Record<number, THREE.Vector3> = {
-      1: new THREE.Vector3(0, 1, 0), 6: new THREE.Vector3(0, -1, 0), 2: new THREE.Vector3(1, 0, 0),
-      5: new THREE.Vector3(-1, 0, 0), 3: new THREE.Vector3(0, 0, 1), 4: new THREE.Vector3(0, 0, -1)
-    };
-    await Promise.all(values.map((value, i) => {
-      const die = new THREE.Mesh(new RoundedBoxGeometry(DIE, DIE, DIE, 4, 0.13), this.diceMaterials);
-      die.castShadow = true;
-      this.scene.add(die);
-      this.dice.push(die);
-      const end = new THREE.Vector3((i - (values.length - 1) / 2) * 1.75, DIE / 2, 0.4 + THREE.MathUtils.randFloatSpread(0.6));
-      const start = end.clone().add(new THREE.Vector3(-3.2, 2.6, 2));
-      const final = new THREE.Quaternion().setFromAxisAngle(up, THREE.MathUtils.randFloatSpread(0.6))
-        .multiply(new THREE.Quaternion().setFromUnitVectors(normals[value], up));
-      const axis = new THREE.Vector3().randomDirection();
-      const spin = new THREE.Quaternion();
-      return this.tween(1050 + i * 130, t => {
-        const e = easeOut(t);
-        die.position.lerpVectors(start, end, e);
-        die.position.y = DIE / 2 + Math.abs(Math.cos(t * Math.PI * 2.5)) * Math.pow(1 - t, 2) * 2.1;
-        die.quaternion.copy(spin.setFromAxisAngle(axis, (1 - e) * Math.PI * 7)).multiply(final);
-      });
-    }));
-    await this.wait(550);
-  }
-  hideDice() {
-    this.dice.forEach(d => this.scene.remove(d));
-    this.dice = [];
   }
 
   mark(marks: Marks) {
