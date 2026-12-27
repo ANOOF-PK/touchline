@@ -4,14 +4,37 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FIELD, HEIGHT, WIDTH, paintPitch } from './art';
 import { COLS, ROWS } from './rules';
-import type { Square, State } from './rules';
+import type { Side, Square, State } from './rules';
 
+const DIE = 1.05;
 const TOKEN_R = 0.4;
 const TOKEN_H = 0.2;
 const BALL_R = 0.17;
 const world = (q: Square, y = 0) => new THREE.Vector3(q.x - (COLS - 1) / 2, y, q.y - (ROWS - 1) / 2);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+
+// Repaints the jersey and backdrop of a token portrait in the chosen colour, leaving skin, hair and trim.
+function recolour(canvas: HTMLCanvasElement, image: HTMLImageElement, side: Side, hex: string) {
+  const g = canvas.getContext('2d', { willReadFrequently: true })!;
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  g.drawImage(image, 0, 0, canvas.width, canvas.height);
+  if (hex === (side === 'blue' ? '#1673f0' : '#e2242f')) return;
+  const target = { h: 0, s: 0, l: 0 };
+  new THREE.Color(hex).getHSL(target, THREE.SRGBColorSpace);
+  const data = g.getImageData(0, 0, canvas.width, canvas.height);
+  const d = data.data, c = new THREE.Color(), hsl = { h: 0, s: 0, l: 0 };
+  for (let i = 0; i < d.length; i += 4) {
+    c.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace).getHSL(hsl, THREE.SRGBColorSpace);
+    const hue = hsl.h * 360;
+    const team = side === 'blue' ? hue > 195 && hue < 250 && hsl.s > 0.2 : (hue < 13 || hue > 340) && hsl.s > 0.45;
+    if (!team || hsl.l < 0.12) continue;
+    c.setHSL(target.h, hsl.s * Math.min(1, target.s / 0.75), hsl.l * Math.min(1.1, target.l / 0.5), THREE.SRGBColorSpace);
+    c.convertLinearToSRGB();
+    d[i] = c.r * 255; d[i + 1] = c.g * 255; d[i + 2] = c.b * 255;
+  }
+  g.putImageData(data, 0, 0);
+}
 
 type Tween = { start: number; ms: number; step: (t: number) => void; done: () => void };
 export type Marks = { selected?: Square; moves?: Square[]; targets?: Square[]; line?: [Square, Square] };
@@ -29,6 +52,12 @@ export class Table {
   private flip = 0;
   private turningTo = 0;
   private latest?: State;
+  private tall = false;
+  private dice: THREE.Mesh[] = [];
+  private diceMaterials: THREE.Material[];
+  private paint: ((hex: string) => void)[] = [];
+  paused = false;
+  private dropping = false;
   private confetti: { mesh: THREE.Mesh; v: THREE.Vector3 }[] = [];
   private tweens: Tween[] = [];
   private eye = new THREE.Vector3();
@@ -58,9 +87,12 @@ export class Table {
 
     this.buildBoard();
     this.buildGoals();
-    const loader = new THREE.TextureLoader();
+    this.diceMaterials = [2, 5, 1, 6, 3, 4].map(v => this.pips(v));
     for (const p of state.players) {
-      const map = loader.load(`${base}assets/${p.side}-${p.number}.png`);
+      const art = document.createElement('canvas');
+      art.width = art.height = 128;
+      const image = new Image();
+      const map = new THREE.CanvasTexture(art);
       map.colorSpace = THREE.SRGBColorSpace;
       const colour = p.side === 'blue' ? 0x1673f0 : 0xe2242f;
       const lacquer = new THREE.MeshPhysicalMaterial({ color: colour, roughness: 0.25, metalness: 0.3, clearcoat: 1 });
@@ -78,6 +110,15 @@ export class Table {
       body.userData.id = rim.userData.id = face.userData.id = p.id;
       const token = new THREE.Group();
       token.add(body, rim, face);
+      let chosen = p.side === 'blue' ? '#1673f0' : '#e2242f';
+      const paint = () => {
+        if (!image.complete || !image.naturalWidth) return;
+        recolour(art, image, p.side, chosen);
+        map.needsUpdate = true;
+      };
+      image.onload = paint;
+      image.src = `${base}assets/${p.side}-${p.number}.png`;
+      this.paint.push(hex => { chosen = hex; lacquer.color.set(hex); paint(); });
       this.scene.add(token);
       this.tokens.push(token);
       this.faces.push(face);
@@ -94,7 +135,7 @@ export class Table {
     for (const p of state.players) {
       const halo = new THREE.Mesh(
         new THREE.RingGeometry(TOKEN_R + 0.03, TOKEN_R + 0.2, 48),
-        new THREE.MeshBasicMaterial({ color: p.side === 'blue' ? 0x7fe0ff : 0xffb0a0, transparent: true, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }));
       halo.rotation.x = -Math.PI / 2;
       this.scene.add(halo);
       this.teamRings.push(halo);
@@ -188,15 +229,97 @@ export class Table {
     return ball;
   }
 
+  // Team colours for tokens and the rings under them.
+  setColours(state: State, colours: Record<Side, string>) {
+    state.players.forEach((p, i) => {
+      this.paint[i](colours[p.side]);
+      (this.teamRings[i].material as THREE.MeshBasicMaterial).color.set(colours[p.side]).lerp(new THREE.Color(0xffffff), 0.55);
+    });
+  }
+
+  private pips(value: number) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#f7f5ee';
+    g.fillRect(0, 0, 128, 128);
+    const spots: Record<number, number[]> = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+    g.fillStyle = value === 1 ? '#c81e2b' : '#141828';
+    for (const s of spots[value]) {
+      g.beginPath();
+      g.arc(32 + (s % 3) * 32, 32 + Math.floor(s / 3) * 32, value === 1 ? 17 : 12, 0, Math.PI * 2);
+      g.fill();
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshPhysicalMaterial({ map, roughness: 0.2, clearcoat: 1, envMapIntensity: 0.7 });
+  }
+
+  // Dice fly in from their owner's side of the screen and stop with the rolled values up.
+  async throwDice(throws: { value: number; side: Side }[]) {
+    this.hideDice();
+    const up = new THREE.Vector3(0, 1, 0);
+    const normals: Record<number, THREE.Vector3> = {
+      1: new THREE.Vector3(0, 1, 0), 6: new THREE.Vector3(0, -1, 0), 2: new THREE.Vector3(1, 0, 0),
+      5: new THREE.Vector3(-1, 0, 0), 3: new THREE.Vector3(0, 0, 1), 4: new THREE.Vector3(0, 0, -1)
+    };
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize();
+    const near = new THREE.Vector3().copy(this.eye).setY(0).normalize();
+    await Promise.all(throws.map(({ value, side }, i) => {
+      const die = new THREE.Mesh(new RoundedBoxGeometry(DIE, DIE, DIE, 4, 0.13), this.diceMaterials);
+      die.castShadow = true;
+      this.scene.add(die);
+      this.dice.push(die);
+      const end = right.clone().multiplyScalar((i - (throws.length - 1) / 2) * 1.5).addScaledVector(near, 0.3 + THREE.MathUtils.randFloatSpread(0.5));
+      end.y = DIE / 2;
+      const start = end.clone().addScaledVector(right, side === 'blue' ? -3.6 : 3.6).addScaledVector(near, 2.4);
+      start.y = 2.6;
+      const final = new THREE.Quaternion().setFromAxisAngle(up, THREE.MathUtils.randFloatSpread(0.6))
+        .multiply(new THREE.Quaternion().setFromUnitVectors(normals[value], up));
+      const axis = new THREE.Vector3().randomDirection();
+      const spin = new THREE.Quaternion();
+      return this.tween(1050 + i * 130, t => {
+        const e = easeOut(t);
+        die.position.lerpVectors(start, end, e);
+        die.position.y = DIE / 2 + Math.abs(Math.cos(t * Math.PI * 2.5)) * Math.pow(1 - t, 2) * 2.1;
+        die.quaternion.copy(spin.setFromAxisAngle(axis, (1 - e) * Math.PI * 7)).multiply(final);
+      });
+    }));
+    await this.wait(400);
+  }
+
+  hideDice() {
+    this.dice.forEach(d => this.scene.remove(d));
+    this.dice = [];
+  }
+
+  // Players drop onto the table one after another at the start of a match.
+  intro(state: State) {
+    this.snap(state);
+    this.dropping = true;
+    state.players.forEach((p, i) => {
+      const token = this.tokens[i];
+      const home = world(p);
+      token.position.copy(home).setY(6);
+      void this.tween(650 + i * 70, t => {
+        if (!this.dropping) return;
+        const k = Math.max(0, (t * (650 + i * 70) - i * 70) / 650);
+        const fall = k < 0.7 ? 1 - Math.pow(k / 0.7, 2) : Math.sin(((k - 0.7) / 0.3) * Math.PI) * 0.06;
+        token.position.copy(home).setY(fall * 6 > 0 ? (k < 0.7 ? fall * 6 : fall * 3) : 0);
+      });
+    });
+  }
+
   // Tilted broadcast view. Tall screens look from behind a goal so the pitch stays large.
   private fit() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
-    const tall = w < h * 1.05;
+    const tall = this.tall = w < h * 1.05;
     const tilt = THREE.MathUtils.degToRad(tall ? 64 : 60);
-    const angle = (tall ? -Math.PI / 2 : 0) + this.flip;
+    // Only tall screens turn the table; a wide view stays put.
+    const angle = tall ? -Math.PI / 2 + this.flip : 0;
     const from = new THREE.Vector3(Math.sin(angle) * Math.cos(tilt), Math.sin(tilt), Math.cos(angle) * Math.cos(tilt));
     this.faces.forEach(f => { f.rotation.z = angle; });
     const corners = [-1, 1].flatMap(x => [-1, 1].flatMap(z => [new THREE.Vector3(x * 5.55, 0, z * (ROWS / 2 + 0.45)), new THREE.Vector3(x * 5.55, 0.7, z * (ROWS / 2 + 0.45))]));
@@ -213,6 +336,8 @@ export class Table {
     this.camera.position.copy(from).multiplyScalar(far);
     this.camera.lookAt(0, 0, 0);
     this.eye.copy(this.camera.position);
+    // Resizing empties the canvas; draw now so there is no blank frame.
+    this.renderer.render(this.scene, this.camera);
   }
 
   private frame(now: number) {
@@ -220,6 +345,7 @@ export class Table {
     this.last = now;
     for (const tw of [...this.tweens]) {
       if (tw.start < 0) tw.start = now;
+      if (this.paused) { tw.start += dt * 1000; continue; }
       const t = Math.min(1, (now - tw.start) / tw.ms);
       tw.step(t);
       if (t === 1) {
@@ -261,6 +387,7 @@ export class Table {
     this.fit();
     this.confetti.forEach(c => this.scene.remove(c.mesh));
     this.confetti = [];
+    this.hideDice();
     this.tokens.forEach(t => t.rotation.set(0, 0, 0));
   }
 
@@ -268,7 +395,7 @@ export class Table {
     if (state.atKickoff) return new THREE.Vector3(0, BALL_R, 0);
     const p = world(state.ball, BALL_R);
     // A held ball sits just outside its token.
-    if (state.ball.carrier !== null) p.add(new THREE.Vector3(0.36, 0, 0.3).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.flip));
+    if (state.ball.carrier !== null) p.add(new THREE.Vector3(0.36, 0, 0.3).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.tall ? this.flip : 0));
     return p;
   }
 
@@ -342,6 +469,7 @@ export class Table {
 
   // Bring everything to where the state says it is.
   async settle(state: State) {
+    this.dropping = false;
     const moves = state.players.map((p, i) => {
       const token = this.tokens[i];
       const from = token.position.clone(), to = world(p);

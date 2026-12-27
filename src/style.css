@@ -19,8 +19,8 @@ button:disabled { cursor: default; }
 .turn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
 .turn strong { font-size: 15px; font-weight: 800; padding: 2px 14px; border-radius: 999px; white-space: nowrap; }
 .turn small { font-size: 9px; letter-spacing: .1em; color: #cfe0ff; }
-body[data-turn="blue"] .turn strong { background: linear-gradient(#3fb0ff, #0b4bc2); }
-body[data-turn="red"] .turn strong { background: linear-gradient(#ff6a55, #b40f22); }
+body[data-turn="blue"] .turn strong { background: linear-gradient(var(--blue-light, #3fb0ff), var(--blue-dark, #0b4bc2)); }
+body[data-turn="red"] .turn strong { background: linear-gradient(var(--red-light, #ff6a55), var(--red-dark, #b40f22)); }
 .chip { font-size: 11px; padding: 6px 9px; border-radius: 8px; border: 1px solid #ffffff38; background: #ffffff10; white-space: nowrap; }
 
 .board {
@@ -49,8 +49,8 @@ body[data-turn="red"] .turn strong { background: linear-gradient(#ff6a55, #b40f2
   display: flex; align-items: center; gap: 8px; padding: 8px; min-width: 0; border-radius: 16px;
   border: 3px solid #ffffff20; opacity: .5; filter: saturate(.55); transition: opacity .25s, transform .25s;
 }
-.player.blue { grid-area: blue; background: linear-gradient(#2a86e8, #0a3a9c); }
-.player.red { grid-area: red; flex-direction: row-reverse; text-align: right; background: linear-gradient(#ef5444, #96101f); }
+.player.blue { grid-area: blue; background: linear-gradient(var(--blue-light, #2a86e8), var(--blue-dark, #0a3a9c)); }
+.player.red { grid-area: red; flex-direction: row-reverse; text-align: right; background: linear-gradient(var(--red-light, #ef5444), var(--red-dark, #96101f)); }
 .player.active { opacity: 1; filter: none; border-color: #ffe14a; box-shadow: 0 0 0 2px #0006, 0 0 22px #ffd23d; }
 .who { display: flex; flex-direction: column; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
 .who strong { font-size: 26px; line-height: 1; text-shadow: 0 2px 3px #0009; }
@@ -68,8 +68,8 @@ body[data-turn="red"] .turn strong { background: linear-gradient(#ff6a55, #b40f2
   position: fixed; left: 0; right: 0; top: 34%; z-index: 4; pointer-events: none; text-align: center;
   padding: 14px; font-size: 30px; font-weight: 800; letter-spacing: .08em; opacity: 0; text-shadow: 0 3px 4px #0009;
 }
-#banner.blue { background: linear-gradient(90deg, transparent, #0b5ad8ee 20%, #0b5ad8ee 80%, transparent); }
-#banner.red { background: linear-gradient(90deg, transparent, #c8172aee 20%, #c8172aee 80%, transparent); }
+#banner.blue { background: linear-gradient(90deg, transparent, var(--blue-dark, #0b5ad8) 20%, var(--blue-dark, #0b5ad8) 80%, transparent); }
+#banner.red { background: linear-gradient(90deg, transparent, var(--red-dark, #c8172a) 20%, var(--red-dark, #c8172a) 80%, transparent); }
 #banner.show { animation: announce 1.4s ease-out; }
 @keyframes announce { 0% { opacity: 0; transform: scale(.8); } 15%, 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
 
@@ -132,3 +132,38 @@ body[data-turn="red"] .turn strong { background: linear-gradient(#ff6a55, #b40f2
 }
 @media (max-width: 420px) { .wordmark { height: 16px; } .turn strong { font-size: 12px; padding: 2px 8px; } .turn small { font-size: 8px; } }
 @media (prefers-reduced-motion: reduce) { .dicebox, #banner.show { animation-duration: .01ms; animation-iteration-count: 1; } }
+
+/* The computer's turn: nothing to press. */
+body[data-cpu="true"] .actions { visibility: hidden; }
+@media (orientation: landscape) { #flip { display: none; } }
+
+/* Start menu */
+#menu { position: fixed; inset: 0; z-index: 6; display: flex; overflow-y: auto; padding: max(12px, env(safe-area-inset-top)) 16px; background: #060a1cd9; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.sheet { margin: auto; width: min(380px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 22px; border: 2px solid #ffffff30; background: linear-gradient(#24488f, #101c45); box-shadow: 0 20px 50px #000a; text-align: center; animation: rise .35s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+.logo { width: 190px; max-width: 80%; margin: 0 auto; }
+.lead { margin: 0; font-size: 13px; color: #cfe0ff; }
+.mode, .primary { border: 0; border-radius: 14px; padding: 13px; color: #3a2300; font-weight: 800; background: linear-gradient(#fff2a8 0, #ffd23d 45%, #f59f0a 100%); box-shadow: inset 0 2px 0 #ffffffb0, 0 4px 0 #9a5b00; }
+.mode { display: flex; flex-direction: column; font-size: 16px; }
+.mode small { font-weight: 700; font-size: 11px; opacity: .75; }
+.link { background: none; border: 0; color: #cfe0ff; text-decoration: underline; font-size: 12px; padding: 6px; }
+.swatches { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
+.swatches .label { width: 100%; font-size: 12px; font-weight: 800; letter-spacing: .06em; }
+.swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #ffffff30; }
+.swatch.on { border-color: #ffe14a; box-shadow: 0 0 12px #ffd23d; transform: scale(1.12); }
+.pill { min-width: 54px; padding: 8px; border-radius: 10px; border: 2px solid #ffffff38; background: #ffffff10; font-weight: 800; }
+.pill.on { border-color: #ffe14a; background: #ffd23d; color: #3a2300; }
+.how { margin: 0; padding: 0; list-style: none; counter-reset: how; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.how li { counter-increment: how; display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; align-items: center; background: #0005; border-radius: 12px; padding: 9px; }
+.how li::before { content: counter(how); grid-row: span 2; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #ffd23d; color: #3a2300; font-weight: 800; }
+.how b { font-size: 13px; }
+.how small { font-size: 11px; color: #cfe0ff; }
+@media (max-height: 540px) {
+  .sheet { gap: 6px; padding: 10px 16px; width: min(460px, 100%); }
+  .logo { width: 120px; }
+  .mode, .primary { padding: 8px; }
+  .swatch { width: 30px; height: 30px; }
+  .how { gap: 4px; }
+  .how li { padding: 4px 8px; }
+  .link { padding: 2px; }
+}

@@ -13,6 +13,8 @@ export type State = {
   winner: Side | null;
   // True until the ball is first played; it is shown on the centre spot.
   atKickoff: boolean;
+  // Goals needed to win; GOALS_TO_WIN when not set.
+  target?: number;
 };
 export type Roll = () => number;
 export type Die = { label: string; value: number; bonus: number; side: Side };
@@ -207,8 +209,8 @@ export function resolve(s: State, id: number, action: Action, targetId: number, 
 
   if (goal) {
     const score = { ...s.score, [p.side]: s.score[p.side] + 1 };
-    next = kickoff(other(p.side), score);
-    if (score[p.side] >= GOALS_TO_WIN) next = { ...next, winner: p.side };
+    next = { ...kickoff(other(p.side), score), target: s.target };
+    if (score[p.side] >= (s.target ?? GOALS_TO_WIN)) next = { ...next, winner: p.side };
   } else {
     next = endTurn({ ...next, atKickoff: false });
   }

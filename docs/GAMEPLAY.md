@@ -82,5 +82,11 @@ The table is rendered in 3D with Three.js, using the existing player art and sco
 
 - A banner announces each turn. The side to play has a lit corner card and rings under its tokens.
 - Each side has its own dice box (NORTH bottom left, SOUTH bottom right; beside the pitch in landscape). Tap the lit die to roll.
-- The table turns to face the side to play. "Flip: off" keeps it still.
+- On tall screens in two-player mode, the table turns to face the side to play ("Flip: off" stops it). Landscape never turns.
 - Vibration where the browser supports it (not on iPhone).
+
+## Start flow
+
+- Player vs CPU or Player vs Player.
+- Team colours (blue, red, purple, orange, pink, black) and first to 1, 3 or 5 goals.
+- Three-step how to play, then kick off. Menu reopens it.
