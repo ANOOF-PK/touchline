@@ -275,6 +275,7 @@ class Game {
       this.table.face(s, this.autoFlip && this.settings.mode === 'pvp');
       if (this.live && !s.winner && this.lastTurn !== s.active) {
         this.lastTurn = s.active;
+        el('sum-blue').textContent = el('sum-red').textContent = '';
         this.announce(s.active);
       }
     }
@@ -334,7 +335,7 @@ class Game {
         : this.phase === 'CHOOSE_TARGET' ? (this.action === 'move' ? 'Tap a lit square' : 'Tap a lit teammate')
         : actor ? this.words(playerName(actor))
         : s.moved ? 'Pick a player to act, or end turn' : `${you(s.active) ? 'Your turn' : this.name(s.active)}: tap one of your players`);
-      text('detail', s.winner ? 'Restart to play again.' : actor ? stats(actor) : '');
+      text('detail', s.winner ? 'Restart to play again.' : actor && !cpu ? stats(actor) : '');
     }
     this.drawMarks();
     if (cpu && this.phase === 'SELECT_PLAYER') queueMicrotask(() => void this.cpuTurn());

@@ -336,6 +336,8 @@ export class Table {
     this.camera.position.copy(from).multiplyScalar(far);
     this.camera.lookAt(0, 0, 0);
     this.eye.copy(this.camera.position);
+    // Resizing empties the canvas; draw now so there is no blank frame.
+    this.renderer.render(this.scene, this.camera);
   }
 
   private frame(now: number) {
